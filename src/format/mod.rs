@@ -101,13 +101,25 @@ pub struct FormatParams<'a> {
     pub max_price: Option<f64>,
     pub city: Option<String>,
     pub radius: Option<i32>,
+    /// Make listing IDs in table output clickable terminal hyperlinks
+    pub hyperlinks: bool,
 }
 
 /// Format search results based on output format
 pub fn format_results(params: FormatParams<'_>) -> String {
-    let FormatParams { format, query, sort, offers, min_price, max_price, city, radius } = params;
+    let FormatParams {
+        format,
+        query,
+        sort,
+        offers,
+        min_price,
+        max_price,
+        city,
+        radius,
+        hyperlinks,
+    } = params;
     match format {
-        OutputFormat::Table => format_table(query, sort, offers, min_price, max_price),
+        OutputFormat::Table => format_table(query, sort, offers, min_price, max_price, hyperlinks),
         OutputFormat::Json => format_json(query, sort, offers, min_price, max_price, city, radius),
         OutputFormat::Markdown => format_markdown(query, sort, offers, min_price, max_price),
     }
@@ -119,6 +131,7 @@ fn format_table(
     offers: &[OfferData],
     min_price: Option<f64>,
     max_price: Option<f64>,
+    hyperlinks: bool,
 ) -> String {
     let mut out = String::new();
 
@@ -153,8 +166,8 @@ fn format_table(
         };
 
         out.push_str(&format!(
-            "{:<10} {:<45} {:<12} {:<20} {}\n",
-            offer.id,
+            "{} {:<45} {:<12} {:<20} {}\n",
+            link_cell(&offer.id.to_string(), &offer.url, 10, hyperlinks),
             truncate(&offer.title, 43),
             price,
             truncate(&location, 18),
@@ -271,6 +284,49 @@ fn format_markdown(
     out
 }
 
+/// Wraps `text` in an OSC 8 hyperlink to `url`; terminals that support it open the URL on click
+pub fn hyperlink(text: &str, url: &str) -> String {
+    format!("\x1b]8;;{url}\x1b\\{text}\x1b]8;;\x1b\\")
+}
+
+/// `text` left-aligned in `width` columns, as a hyperlink to `url` when `hyperlinks` is set.
+/// Padding counts only the visible text, because the escape codes take no columns.
+pub fn link_cell(text: &str, url: &str, width: usize, hyperlinks: bool) -> String {
+    let padding = " ".repeat(width.saturating_sub(text.chars().count()));
+    if hyperlinks {
+        format!("{}{padding}", hyperlink(text, url))
+    } else {
+        format!("{text}{padding}")
+    }
+}
+
+/// Whether to print hyperlinks.
+///
+/// `FORCE_HYPERLINK` decides when set (`0` = off, anything else = on). Otherwise links need an
+/// interactive terminal that is not `TERM=dumb`. On Windows the legacy console prints the escape
+/// codes literally, so it also needs Windows Terminal (`WT_SESSION`) or a terminal that
+/// identifies itself (`TERM_PROGRAM`, e.g. VS Code).
+pub fn supports_hyperlinks(
+    is_terminal: bool,
+    windows: bool,
+    env: impl Fn(&str) -> Option<String>,
+) -> bool {
+    if let Some(forced) = env("FORCE_HYPERLINK") {
+        return forced != "0";
+    }
+    if !is_terminal || env("TERM").as_deref() == Some("dumb") {
+        return false;
+    }
+    !windows || env("WT_SESSION").is_some() || env("TERM_PROGRAM").is_some()
+}
+
+pub fn stdout_supports_hyperlinks() -> bool {
+    use std::io::IsTerminal;
+    supports_hyperlinks(std::io::stdout().is_terminal(), cfg!(windows), |name| {
+        std::env::var(name).ok()
+    })
+}
+
 pub fn truncate(s: &str, max_len: usize) -> String {
     if s.chars().count() <= max_len {
         s.to_string()
@@ -357,7 +413,7 @@ mod tests {
             create_test_offer(2, "MacBook Pro", Some(1200.0), Some("Porto")),
         ];
 
-        let output = format_table("iphone", "newest", &offers, None, None);
+        let output = format_table("iphone", "newest", &offers, None, None, false);
 
         assert!(output.contains("iPhone 14"));
         assert!(output.contains("MacBook Pro"));
@@ -372,7 +428,7 @@ mod tests {
     #[test]
     fn test_format_table_with_price_filter() {
         let offers = vec![create_test_offer(1, "Test", Some(100.0), Some("City"))];
-        let output = format_table("query", "newest", &offers, Some(50.0), Some(200.0));
+        let output = format_table("query", "newest", &offers, Some(50.0), Some(200.0), false);
 
         assert!(output.contains("50€ - 200€"));
     }
@@ -380,7 +436,7 @@ mod tests {
     #[test]
     fn test_format_table_no_price() {
         let offers = vec![create_test_offer(1, "Free Item", None, Some("Lisbon"))];
-        let output = format_table("query", "newest", &offers, None, None);
+        let output = format_table("query", "newest", &offers, None, None, false);
 
         assert!(output.contains("Free Item"));
         assert!(output.contains('-')); // No price shown as "-"
@@ -476,6 +532,7 @@ mod tests {
             max_price: None,
             city: None,
             radius: None,
+            hyperlinks: false,
         });
 
         assert!(output.contains("Item"));
@@ -494,6 +551,7 @@ mod tests {
             max_price: None,
             city: None,
             radius: None,
+            hyperlinks: false,
         });
 
         let json: serde_json::Value = serde_json::from_str(&output).expect("Valid JSON");
@@ -512,6 +570,7 @@ mod tests {
             max_price: None,
             city: None,
             radius: None,
+            hyperlinks: false,
         });
 
         assert!(output.contains("# Search Results"));
@@ -534,7 +593,7 @@ mod tests {
     #[test]
     fn test_format_table_min_price_only() {
         let offers = vec![create_test_offer(1, "Test", Some(100.0), Some("City"))];
-        let output = format_table("query", "newest", &offers, Some(50.0), None);
+        let output = format_table("query", "newest", &offers, Some(50.0), None, false);
 
         assert!(output.contains("[min: 50€]"));
     }
@@ -542,7 +601,7 @@ mod tests {
     #[test]
     fn test_format_table_max_price_only() {
         let offers = vec![create_test_offer(1, "Test", Some(100.0), Some("City"))];
-        let output = format_table("query", "newest", &offers, None, Some(200.0));
+        let output = format_table("query", "newest", &offers, None, Some(200.0), false);
 
         assert!(output.contains("[max: 200€]"));
     }
@@ -557,7 +616,7 @@ mod tests {
             loc.region = Some(LocationRegion { id: Some(1), name: "Norte".to_string() });
         }
 
-        let output = format_table("query", "newest", &[offer], None, None);
+        let output = format_table("query", "newest", &[offer], None, None, false);
 
         assert!(output.contains("Porto, Norte"));
     }
@@ -620,7 +679,7 @@ mod tests {
 
     #[test]
     fn test_format_table_shows_flags() {
-        let output = format_table("ps5", "newest", &flagged_offers(), None, None);
+        let output = format_table("ps5", "newest", &flagged_offers(), None, None, false);
 
         assert!(output.contains("Flags"));
         let row = output.lines().find(|l| l.starts_with("1 ")).unwrap();
@@ -643,5 +702,83 @@ mod tests {
         assert_eq!(output.matches("- **Flags:** URGENT, NEW").count(), 1);
         assert!(output.contains("| 1 | PS5 URGENTE | 350€ | Porto | URGENT NEW |"));
         assert!(output.contains("| 2 | PS5 usada | 300€ | Lisboa | - |"));
+    }
+
+    const OSC8_START: &str = "\x1b]8;;";
+
+    fn env_from(vars: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let vars: Vec<(String, String)> =
+            vars.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        move |name| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn test_hyperlink_wraps_text_in_osc8() {
+        assert_eq!(
+            hyperlink("123", "https://www.olx.pt/d/x"),
+            "\x1b]8;;https://www.olx.pt/d/x\x1b\\123\x1b]8;;\x1b\\"
+        );
+    }
+
+    #[test]
+    fn test_link_cell_pads_by_visible_width() {
+        let plain = link_cell("123", "https://example.com", 6, false);
+        assert_eq!(plain, "123   ");
+
+        let linked = link_cell("123", "https://example.com", 6, true);
+        assert_eq!(linked, format!("{}   ", hyperlink("123", "https://example.com")));
+    }
+
+    #[test]
+    fn test_link_cell_never_truncates_long_text() {
+        assert_eq!(link_cell("123456789", "u", 6, false), "123456789");
+    }
+
+    /// (stdout is a terminal, running on Windows, environment, expected)
+    type HyperlinkCase = (bool, bool, &'static [(&'static str, &'static str)], bool);
+
+    #[test]
+    fn test_supports_hyperlinks() {
+        let cases: [HyperlinkCase; 9] = [
+            (true, false, &[], true),
+            (false, false, &[], false),
+            (true, false, &[("TERM", "dumb")], false),
+            (true, true, &[], false),
+            (true, true, &[("WT_SESSION", "abc")], true),
+            (true, true, &[("TERM_PROGRAM", "vscode")], true),
+            (false, false, &[("FORCE_HYPERLINK", "1")], true),
+            (true, false, &[("FORCE_HYPERLINK", "0")], false),
+            (true, true, &[("FORCE_HYPERLINK", "0"), ("WT_SESSION", "abc")], false),
+        ];
+        let wrong: Vec<_> = cases
+            .iter()
+            .filter(|(tty, windows, vars, expected)| {
+                supports_hyperlinks(*tty, *windows, env_from(vars)) != *expected
+            })
+            .collect();
+        assert!(wrong.is_empty(), "unexpected result for: {wrong:?}");
+    }
+
+    #[test]
+    fn test_format_table_links_ids_only_when_enabled() {
+        let offers = vec![create_test_offer(42, "iPhone 14", Some(500.0), Some("Lisbon"))];
+
+        let plain = format_table("iphone", "newest", &offers, None, None, false);
+        assert!(!plain.contains(OSC8_START));
+
+        let linked = format_table("iphone", "newest", &offers, None, None, true);
+        let row = linked.lines().find(|l| l.contains("iPhone 14")).unwrap();
+        assert!(row.starts_with(&hyperlink("42", "https://example.com/42")), "row: {row:?}");
+    }
+
+    #[test]
+    fn test_format_table_linked_row_keeps_alignment() {
+        let offers = vec![create_test_offer(42, "iPhone 14", Some(500.0), Some("Lisbon"))];
+
+        let plain = format_table("q", "newest", &offers, None, None, false);
+        let linked = format_table("q", "newest", &offers, None, None, true);
+        let visible = linked.replace(&hyperlink("42", "https://example.com/42"), "42");
+
+        assert_eq!(visible, plain);
     }
 }

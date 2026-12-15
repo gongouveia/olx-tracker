@@ -259,6 +259,7 @@ pub async fn search_handler(
         max_price: payload.max_price,
         city: payload.city,
         radius: payload.radius,
+        hyperlinks: false,
     });
 
     Ok(Json(SearchResponseBody { output }))

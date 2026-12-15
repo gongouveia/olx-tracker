@@ -13,6 +13,8 @@ pub use config::Config;
 pub use db::Database;
 pub use filters::{FilterChain, matches_keyword_filter, matches_price_range};
 pub use flags::{ListingFlag, detect_flags};
-pub use format::{FormatParams, OutputFormat, format_results, truncate};
+pub use format::{
+    FormatParams, OutputFormat, format_results, link_cell, stdout_supports_hyperlinks, truncate,
+};
 pub use notify::{MultiNotifier, Notifier};
 pub use tracker::SearchTracker;
