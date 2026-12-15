@@ -224,6 +224,7 @@ mod tests {
             url: format!("https://example.com/{id}"),
             created_time: Some("2024-01-01T00:00:00Z".to_string()),
             last_refresh_time: None,
+            description: None,
             params: if let Some(p) = price {
                 vec![OfferParam {
                     key: "price".to_string(),

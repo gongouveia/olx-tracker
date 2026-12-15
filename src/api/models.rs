@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::flags::{ListingFlag, detect_flags};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchResponse {
     pub data: Vec<OfferData>,
@@ -40,6 +42,9 @@ pub struct OfferData {
     pub id: i64,
     pub title: String,
     pub url: String,
+    /// Free text written by the seller (HTML, with `<br />` line breaks)
+    #[serde(default)]
+    pub description: Option<String>,
     #[serde(default)]
     pub params: Vec<OfferParam>,
     #[serde(default)]
@@ -169,6 +174,11 @@ impl OfferData {
     pub fn get_all_thumbnails(&self) -> Vec<String> {
         self.photos.iter().map(OfferPhoto::thumbnail_url).collect()
     }
+
+    /// Urgent/new signals found in the title and description
+    pub fn flags(&self) -> Vec<ListingFlag> {
+        detect_flags(&self.title, self.description.as_deref())
+    }
 }
 
 #[cfg(test)]
@@ -254,6 +264,7 @@ mod tests {
             photos: vec![],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         };
 
         assert_eq!(offer.get_region(), Some("Norte".to_string()));
@@ -286,6 +297,7 @@ mod tests {
             ],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         };
 
         assert_eq!(offer.get_thumbnail(), Some("https://example.com/400x300/1.jpg".to_string()));
@@ -306,6 +318,7 @@ mod tests {
             photos: vec![],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         };
 
         assert_eq!(offer.get_thumbnail(), None);
@@ -396,6 +409,7 @@ mod tests {
             photos: vec![],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         };
 
         assert_eq!(offer.get_city(), None);
@@ -414,6 +428,7 @@ mod tests {
             photos: vec![],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         };
 
         assert_eq!(offer.get_seller_name(), None);
@@ -453,5 +468,30 @@ mod tests {
         let response: SearchResponse = serde_json::from_str(json).unwrap();
         assert_eq!(response.metadata.total_elements, None);
         assert_eq!(response.metadata.visible_total_count, None);
+    }
+
+    #[test]
+    fn test_offer_description_and_flags_from_api_json() {
+        let json = serde_json::json!({
+            "id": 7,
+            "title": "Bicicleta",
+            "url": "https://www.olx.pt/d/7",
+            "description": "Venda urgente<br />Nunca foi usada"
+        });
+
+        let offer: OfferData = serde_json::from_value(json).unwrap();
+
+        assert_eq!(offer.description.as_deref(), Some("Venda urgente<br />Nunca foi usada"));
+        assert_eq!(offer.flags(), vec![ListingFlag::Urgent, ListingFlag::New]);
+    }
+
+    #[test]
+    fn test_offer_without_description() {
+        let json = serde_json::json!({"id": 8, "title": "Mesa", "url": "https://www.olx.pt/d/8"});
+
+        let offer: OfferData = serde_json::from_value(json).unwrap();
+
+        assert_eq!(offer.description, None);
+        assert_eq!(offer.flags(), vec![]);
     }
 }
