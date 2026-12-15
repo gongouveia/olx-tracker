@@ -20,3 +20,16 @@ config.toml
 # Claude local settings (not skills)
 .claude/settings.local.json
 .conductor/
+
+# Secrets: real values never go in git (config.example.toml is the template)
+.env
+.env.*
+!.env.example
+config.*.toml
+!config.example.toml
+credentials*
+secrets.*
+*.pem
+*.key
+*.p12
+*.pfx

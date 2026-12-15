@@ -1,5 +1,7 @@
 # CLAUDE.md - Project Guidelines
 
+@AGENTS.md
+
 ## Project Overview
 OLX Price Tracker - A Rust CLI tool for tracking OLX.pt listings and alerting on deals.
 
@@ -196,7 +198,8 @@ cargo build --release
 
 ## Configuration
 
-Required: `config.toml` with bearer token from OLX (get from browser DevTools).
+`config.toml` is optional and gitignored; `config.example.toml` lists every option. The OLX
+bearer token is optional too (search is public). See `AGENTS.md` before touching any credential.
 
 See `config.example.toml` for all options.
 

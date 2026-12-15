@@ -1,0 +1,9 @@
+# Blocks a commit whose staged changes contain a secret.
+# Install once: pip install pre-commit && pre-commit install
+# The first run builds gitleaks, so it needs Go; without Go, swap the id for
+# gitleaks-docker (needs Docker) or gitleaks-system (needs gitleaks on PATH).
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks

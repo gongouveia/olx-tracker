@@ -5,13 +5,14 @@ use serde::Serialize;
 use tracing::{info, warn};
 
 use crate::db::Listing;
+use crate::secret::Secret;
 
 use super::Notifier;
 
 #[derive(Debug)]
 pub struct DiscordNotifier {
     client: Client,
-    webhook_url: String,
+    webhook_url: Secret,
 }
 
 #[derive(Debug, Serialize)]
@@ -37,8 +38,8 @@ struct DiscordField {
 }
 
 impl DiscordNotifier {
-    pub fn new(webhook_url: String) -> Self {
-        Self { client: Client::new(), webhook_url }
+    pub fn new(webhook_url: impl Into<Secret>) -> Self {
+        Self { client: Client::new(), webhook_url: webhook_url.into() }
     }
 
     async fn send_webhook(&self, payload: &DiscordWebhook) -> Result<()> {
@@ -46,10 +47,11 @@ impl DiscordNotifier {
 
         let response = self
             .client
-            .post(&self.webhook_url)
+            .post(self.webhook_url.expose())
             .json(payload)
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("Failed to send Discord webhook")?;
 
         if !response.status().is_success() {
@@ -266,7 +268,7 @@ mod tests {
     #[test]
     fn test_discord_notifier_creation() {
         let notifier = DiscordNotifier::new("https://discord.com/webhook".to_string());
-        assert_eq!(notifier.webhook_url, "https://discord.com/webhook");
+        assert_eq!(notifier.webhook_url.expose(), "https://discord.com/webhook");
     }
 
     #[test]
@@ -499,6 +501,23 @@ mod tests {
 
         let result = notifier.notify_new_listings(&[listing]).await;
         assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_send_error_does_not_print_webhook_token() {
+        let notifier = DiscordNotifier::new("http://127.0.0.1:1/api/webhooks/123/discord-token");
+
+        let err = notifier.notify_new_listings(&[make_listing()]).await.unwrap_err();
+
+        let printed = format!("{err:?}");
+        assert!(printed.contains("Failed to send Discord webhook"), "{printed}");
+        assert!(!printed.contains("discord-token"), "{printed}");
+    }
+
+    #[test]
+    fn test_debug_does_not_print_webhook_url() {
+        let notifier = DiscordNotifier::new("https://discord.com/api/webhooks/123/discord-token");
+        assert!(!format!("{notifier:?}").contains("discord-token"));
     }
 
     #[tokio::test]

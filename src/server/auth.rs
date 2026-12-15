@@ -33,7 +33,7 @@ pub async fn auth_middleware(
                 .and_then(|v| v.strip_prefix("Bearer "))
         });
 
-    if provided == Some(expected.as_str()) {
+    if provided.is_some_and(|key| expected.matches(key)) {
         Ok(next.run(request).await)
     } else {
         Err(ApiError::unauthorized())

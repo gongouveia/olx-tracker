@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::sync::{Mutex, oneshot};
 
 use crate::Config;
+use crate::secret::Secret;
 
 /// Maximum consecutive errors before daemon stops (circuit breaker)
 pub const MAX_DAEMON_ERRORS: u32 = 10;
@@ -23,7 +24,7 @@ pub struct DaemonHandle {
 pub struct AppState {
     pub db_path: String,
     pub config: Config,
-    pub api_key: Option<String>,
+    pub api_key: Option<Secret>,
     pub timeout: Duration,
     pub daemon: Arc<Mutex<Option<DaemonHandle>>>,
 }

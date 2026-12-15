@@ -6,13 +6,14 @@ use tracing::{debug, info, warn};
 
 use crate::config::NotificationConfig;
 use crate::db::Listing;
+use crate::secret::Secret;
 
 use super::Notifier;
 
 #[derive(Debug)]
 pub struct WebhookNotifier {
     client: Client,
-    webhook_url: Option<String>,
+    webhook_url: Option<Secret>,
 }
 
 #[derive(Debug, Serialize)]
@@ -51,8 +52,14 @@ impl WebhookNotifier {
 
         info!("Sending webhook: {} ({} listings)", payload.event, payload.listings.len());
 
-        let response =
-            self.client.post(url).json(payload).send().await.context("Failed to send webhook")?;
+        let response = self
+            .client
+            .post(url.expose())
+            .json(payload)
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)
+            .context("Failed to send webhook")?;
 
         if !response.status().is_success() {
             warn!("Webhook returned non-success status: {}", response.status());
@@ -290,7 +297,7 @@ mod tests {
     #[test]
     fn test_webhook_notifier_creation() {
         let config = NotificationConfig {
-            webhook_url: Some("https://example.com/hook".to_string()),
+            webhook_url: Some("https://example.com/hook".to_string().into()),
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: true,
@@ -318,7 +325,7 @@ mod tests {
     #[tokio::test]
     async fn test_notify_empty_listings() {
         let config = NotificationConfig {
-            webhook_url: Some("https://example.com/hook".to_string()),
+            webhook_url: Some("https://example.com/hook".to_string().into()),
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: true,
@@ -333,7 +340,7 @@ mod tests {
     #[tokio::test]
     async fn test_notify_empty_price_drops() {
         let config = NotificationConfig {
-            webhook_url: Some("https://example.com/hook".to_string()),
+            webhook_url: Some("https://example.com/hook".to_string().into()),
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: true,
@@ -348,7 +355,7 @@ mod tests {
     #[tokio::test]
     async fn test_notify_empty_deals() {
         let config = NotificationConfig {
-            webhook_url: Some("https://example.com/hook".to_string()),
+            webhook_url: Some("https://example.com/hook".to_string().into()),
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: true,
@@ -426,7 +433,7 @@ mod tests {
             .await;
 
         let config = NotificationConfig {
-            webhook_url: Some(mock_server.uri()),
+            webhook_url: Some(mock_server.uri().into()),
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: false,
@@ -454,7 +461,7 @@ mod tests {
             .await;
 
         let config = NotificationConfig {
-            webhook_url: Some(mock_server.uri()),
+            webhook_url: Some(mock_server.uri().into()),
             discord_webhook_url: None,
             notify_on_new_listing: false,
             notify_on_price_drop: true,
@@ -483,7 +490,7 @@ mod tests {
             .await;
 
         let config = NotificationConfig {
-            webhook_url: Some(mock_server.uri()),
+            webhook_url: Some(mock_server.uri().into()),
             discord_webhook_url: None,
             notify_on_new_listing: false,
             notify_on_price_drop: false,
@@ -511,7 +518,7 @@ mod tests {
             .await;
 
         let config = NotificationConfig {
-            webhook_url: Some(mock_server.uri()),
+            webhook_url: Some(mock_server.uri().into()),
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: false,
@@ -530,7 +537,7 @@ mod tests {
     #[tokio::test]
     async fn test_send_webhook_connection_error() {
         let config = NotificationConfig {
-            webhook_url: Some("http://127.0.0.1:1".to_string()), // Invalid port
+            webhook_url: Some("http://127.0.0.1:1/hook?token=webhook-secret".into()), // Invalid port
             discord_webhook_url: None,
             notify_on_new_listing: true,
             notify_on_price_drop: false,
@@ -554,8 +561,11 @@ mod tests {
             avg_price: None,
         };
 
-        let result = notifier.send_webhook(&payload).await;
-        assert!(result.is_err());
+        let err = notifier.send_webhook(&payload).await.unwrap_err();
+
+        let printed = format!("{err:?}");
+        assert!(printed.contains("Failed to send webhook"), "{printed}");
+        assert!(!printed.contains("webhook-secret"), "{printed}");
     }
 
     #[test]

@@ -3,6 +3,8 @@ use serde::Deserialize;
 use std::path::Path;
 use std::str::FromStr;
 
+use crate::secret::Secret;
+
 /// Supported OLX countries
 #[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -75,7 +77,7 @@ pub struct Config {
 pub struct AuthConfig {
     /// Bearer token (optional - OLX search is public)
     #[serde(default)]
-    pub bearer_token: Option<String>,
+    pub bearer_token: Option<Secret>,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -151,9 +153,9 @@ const fn default_retry_max_delay() -> u64 {
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct NotificationConfig {
     /// Generic webhook URL
-    pub webhook_url: Option<String>,
+    pub webhook_url: Option<Secret>,
     /// Discord webhook URL (uses Discord-specific formatting)
-    pub discord_webhook_url: Option<String>,
+    pub discord_webhook_url: Option<Secret>,
     #[serde(default)]
     pub notify_on_new_listing: bool,
     #[serde(default)]
@@ -397,12 +399,12 @@ mod tests {
 
         let config: Config = toml::from_str(toml).unwrap();
         assert_eq!(
-            config.notifications.webhook_url,
-            Some("https://webhook.example.com".to_string())
+            config.notifications.webhook_url.as_ref().map(Secret::expose),
+            Some("https://webhook.example.com")
         );
         assert_eq!(
-            config.notifications.discord_webhook_url,
-            Some("https://discord.example.com".to_string())
+            config.notifications.discord_webhook_url.as_ref().map(Secret::expose),
+            Some("https://discord.example.com")
         );
         assert!(config.notifications.notify_on_new_listing);
         assert!(config.notifications.notify_on_price_drop);

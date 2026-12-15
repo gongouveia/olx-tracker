@@ -47,7 +47,7 @@ pub async fn serve(
     let state = AppState {
         db_path,
         config: config.clone(),
-        api_key,
+        api_key: api_key.map(Into::into),
         timeout: Duration::from_secs(timeout_secs),
         daemon: Arc::new(Mutex::new(None)),
     };
@@ -83,7 +83,7 @@ mod tests {
         AppState {
             db_path,
             config: Config::minimal(),
-            api_key,
+            api_key: api_key.map(Into::into),
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
         }
@@ -986,7 +986,7 @@ mod tests {
         AppState {
             db_path,
             config,
-            api_key,
+            api_key: api_key.map(Into::into),
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
         }

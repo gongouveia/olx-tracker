@@ -154,8 +154,8 @@ mod tests {
         notify_deals: bool,
     ) -> NotificationConfig {
         NotificationConfig {
-            webhook_url,
-            discord_webhook_url: discord_url,
+            webhook_url: webhook_url.map(Into::into),
+            discord_webhook_url: discord_url.map(Into::into),
             notify_on_new_listing: notify_new,
             notify_on_price_drop: notify_drops,
             notify_on_deal: notify_deals,

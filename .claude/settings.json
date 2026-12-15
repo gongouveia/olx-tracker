@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./config.toml)",
+      "Read(./**/config.toml)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/credentials*)",
+      "Read(./**/secrets.*)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.ssh/**)",
+      "Bash(cat config.toml)",
+      "Bash(cat .env)",
+      "Bash(printenv)",
+      "Bash(env)"
+    ]
+  }
+}

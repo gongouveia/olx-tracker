@@ -223,7 +223,7 @@ mod tests {
         AppState {
             db_path: ":memory:".to_string(),
             config: Config::minimal(),
-            api_key: Some("test_key".to_string()),
+            api_key: Some("test_key".into()),
             timeout: std::time::Duration::from_secs(30),
             daemon: Arc::new(tokio::sync::Mutex::new(None)),
         }
