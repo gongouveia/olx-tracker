@@ -149,6 +149,19 @@ https://olx.pt/d/anuncio/...
 | `--format json` | JSON output for scripts |
 | `--format markdown` | Markdown for LLMs/docs |
 
+### Listing Flags
+
+Search results flag listings whose title or description signals:
+
+| Flag | Meaning | Matches (accent-insensitive) |
+|------|---------|------------------------------|
+| `URGENT` | Seller wants to sell fast | `urgente`, `urgent`, `preciso de vender`, `tem de sair`, `venda rápida`, … |
+| `NEW` | Item is unused | `nunca usado`, `selado`, `por estrear`, `sem uso`, `lacrado`, `never used`, `sealed`, … |
+
+Bare `novo` is not matched (`como novo` means used in good condition), and a phrase preceded by
+`não`/`not` is ignored. Flags appear as a column in table output, as `"flags": ["urgent", "new"]`
+in JSON, and in the details and summary table of Markdown output.
+
 ### Daemon Options
 
 | Flag | Description |

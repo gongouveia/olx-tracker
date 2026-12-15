@@ -56,6 +56,7 @@ mod tests {
             photos: vec![],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         }
     }
 

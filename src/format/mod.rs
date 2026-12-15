@@ -2,6 +2,7 @@ use serde::Serialize;
 use std::str::FromStr;
 
 use crate::api::OfferData;
+use crate::flags::ListingFlag;
 
 /// Output format for search results
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -42,6 +43,7 @@ pub struct SearchResultItem {
     pub image: Option<String>,
     pub images: Vec<String>,
     pub created_at: Option<String>,
+    pub flags: Vec<ListingFlag>,
 }
 
 impl From<&OfferData> for SearchResultItem {
@@ -58,8 +60,17 @@ impl From<&OfferData> for SearchResultItem {
             image: offer.get_thumbnail(),
             images: offer.get_all_thumbnails(),
             created_at: offer.created_time.clone(),
+            flags: offer.flags(),
         }
     }
+}
+
+/// Flag labels for display, e.g. "URGENT NEW"; `empty` when there are none
+fn flag_labels(flags: &[ListingFlag], separator: &str, empty: &str) -> String {
+    if flags.is_empty() {
+        return empty.to_string();
+    }
+    flags.iter().map(|f| f.label()).collect::<Vec<_>>().join(separator)
 }
 
 #[derive(Debug, Serialize)]
@@ -126,8 +137,11 @@ fn format_table(
         filter_info
     ));
 
-    out.push_str(&format!("{:<10} {:<45} {:<12} {:<20}\n", "ID", "Title", "Price", "Location"));
-    out.push_str(&format!("{}\n", "-".repeat(90)));
+    out.push_str(&format!(
+        "{:<10} {:<45} {:<12} {:<20} {}\n",
+        "ID", "Title", "Price", "Location", "Flags"
+    ));
+    out.push_str(&format!("{}\n", "-".repeat(101)));
 
     for offer in offers {
         let price = offer.get_price().map_or_else(|| "-".to_string(), |p| format!("{p:.2} €"));
@@ -139,11 +153,12 @@ fn format_table(
         };
 
         out.push_str(&format!(
-            "{:<10} {:<45} {:<12} {:<20}\n",
+            "{:<10} {:<45} {:<12} {:<20} {}\n",
             offer.id,
             truncate(&offer.title, 43),
             price,
-            truncate(&location, 18)
+            truncate(&location, 18),
+            flag_labels(&offer.flags(), " ", "")
         ));
     }
 
@@ -223,6 +238,10 @@ fn format_markdown(
         }
 
         out.push_str(&format!("- **Price:** {price}\n"));
+        let flags = offer.flags();
+        if !flags.is_empty() {
+            out.push_str(&format!("- **Flags:** {}\n", flag_labels(&flags, ", ", "")));
+        }
         out.push_str(&format!("- **Location:** {location}\n"));
 
         if let Some(seller) = offer.get_seller_name() {
@@ -236,15 +255,17 @@ fn format_markdown(
 
     // Summary table for quick reference
     out.push_str("---\n\n## Quick Reference\n\n");
-    out.push_str("| # | Title | Price | Location |\n");
-    out.push_str("|---|-------|-------|----------|\n");
+    out.push_str("| # | Title | Price | Location | Flags |\n");
+    out.push_str("|---|-------|-------|----------|-------|\n");
 
     for (i, offer) in offers.iter().enumerate() {
         let price = offer.get_price().map_or_else(|| "-".to_string(), |p| format!("{p:.0}€"));
         let city = offer.get_city().unwrap_or_else(|| "-".to_string());
         let title = truncate(&offer.title, 40);
 
-        out.push_str(&format!("| {} | {} | {} | {} |\n", i + 1, title, price, city));
+        let flags = flag_labels(&offer.flags(), " ", "-");
+
+        out.push_str(&format!("| {} | {} | {} | {} | {} |\n", i + 1, title, price, city, flags));
     }
 
     out
@@ -300,6 +321,7 @@ mod tests {
             }],
             created_time: None,
             last_refresh_time: None,
+            description: None,
         }
     }
 
@@ -587,5 +609,39 @@ mod tests {
         let output = format_markdown("query", "newest", &[offer], None, None);
 
         assert!(output.contains("Unknown location"));
+    }
+
+    fn flagged_offers() -> Vec<OfferData> {
+        let mut urgent_new = create_test_offer(1, "PS5 URGENTE", Some(350.0), Some("Porto"));
+        urgent_new.description = Some("Consola nunca usada<br />".to_string());
+        let plain = create_test_offer(2, "PS5 usada", Some(300.0), Some("Lisboa"));
+        vec![urgent_new, plain]
+    }
+
+    #[test]
+    fn test_format_table_shows_flags() {
+        let output = format_table("ps5", "newest", &flagged_offers(), None, None);
+
+        assert!(output.contains("Flags"));
+        let row = output.lines().find(|l| l.starts_with("1 ")).unwrap();
+        assert!(row.trim_end().ends_with("URGENT NEW"), "row: {row}");
+    }
+
+    #[test]
+    fn test_format_json_includes_flags() {
+        let output = format_json("ps5", "newest", &flagged_offers(), None, None, None, None);
+        let json: serde_json::Value = serde_json::from_str(&output).unwrap();
+
+        assert_eq!(json["items"][0]["flags"], serde_json::json!(["urgent", "new"]));
+        assert_eq!(json["items"][1]["flags"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn test_format_markdown_includes_flags() {
+        let output = format_markdown("ps5", "newest", &flagged_offers(), None, None);
+
+        assert_eq!(output.matches("- **Flags:** URGENT, NEW").count(), 1);
+        assert!(output.contains("| 1 | PS5 URGENTE | 350€ | Porto | URGENT NEW |"));
+        assert!(output.contains("| 2 | PS5 usada | 300€ | Lisboa | - |"));
     }
 }
