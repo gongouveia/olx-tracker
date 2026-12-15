@@ -4,7 +4,7 @@ use tracing::info;
 use olx_tracker::api::SearchParams;
 use olx_tracker::{
     Config, FormatParams, OlxClient, OutputFormat, SortOrder, format_results,
-    matches_keyword_filter, matches_price_range,
+    matches_keyword_filter, matches_price_range, stdout_supports_hyperlinks,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -91,6 +91,7 @@ pub async fn cmd_search(
         max_price,
         city,
         radius,
+        hyperlinks: stdout_supports_hyperlinks(),
     });
 
     print!("{output}");

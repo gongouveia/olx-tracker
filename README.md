@@ -162,6 +162,14 @@ Bare `novo` is not matched (`como novo` means used in good condition), and a phr
 `não`/`not` is ignored. Flags appear as a column in table output, as `"flags": ["urgent", "new"]`
 in JSON, and in the details and summary table of Markdown output.
 
+### Clickable IDs
+
+In table output (`search`, `deals`), each listing ID is a terminal hyperlink: Ctrl/Cmd-click it
+to open the ad on OLX. This works in terminals that support OSC 8 links, such as Windows
+Terminal, the VS Code terminal, iTerm2, GNOME Terminal, Konsole and WezTerm. Links are left out
+when output is piped or redirected, and on the legacy Windows console. Set `FORCE_HYPERLINK=1`
+to always print them, or `FORCE_HYPERLINK=0` to never print them.
+
 ### Daemon Options
 
 | Flag | Description |
