@@ -197,6 +197,35 @@ check_interval_minutes = 15
 discord_webhook = "https://discord.com/api/webhooks/..."
 ```
 
+### OLX Access Token
+
+Search is public, so no token is needed to track listings. For features tied to your account,
+give the tracker a token one of two ways:
+
+```bash
+# 1. Sign in by hand in a browser window the tracker opens; it picks up the token itself
+olx-tracker login
+
+# 2. Paste a token copied from your browser's developer tools (prompted, so it stays
+#    out of shell history)
+olx-tracker set olx.access_token
+```
+
+`login` opens Chrome, Edge or Chromium (or the one given with `--browser` / `OLX_BROWSER`)
+on the OLX login page, using its own profile in `.olx-browser-profile/`. You type your username
+and password there yourself; the tracker never sees them. Once OLX issues a token, the tracker
+saves it and closes the window. The profile keeps you signed in, so running `login` again later
+usually fetches a fresh token without asking for your password.
+
+The token is saved to `credentials.toml` beside the config file. OLX tokens last about 20
+minutes; once one expires the tracker stops sending it and keeps searching without it, so run
+`login` again when you need account features. A running `daemon` or `serve` picks up a new
+token without a restart. `[auth] bearer_token` in `config.toml` takes precedence over the saved
+token.
+
+Both `credentials.toml` and `.olx-browser-profile/` hold credentials and are gitignored: never
+commit or share them.
+
 ### Retries
 
 Requests to OLX that fail for transient reasons (timeouts, dropped connections,

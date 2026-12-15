@@ -29,6 +29,7 @@ config.*.toml
 !config.example.toml
 credentials*
 secrets.*
+.olx-browser-profile/
 *.pem
 *.key
 *.p12
