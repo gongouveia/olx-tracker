@@ -1,7 +1,7 @@
-/.github/ @nikuscs
-/Cargo.toml @nikuscs
-/Cargo.lock @nikuscs
-/rustfmt.toml @nikuscs
-/config.example.toml @nikuscs
-/migrations/ @nikuscs
-/src/ @nikuscs
+/.github/ @gongouveia
+/Cargo.toml @gongouveia
+/Cargo.lock @gongouveia
+/rustfmt.toml @gongouveia
+/config.example.toml @gongouveia
+/migrations/ @gongouveia
+/src/ @gongouveia
