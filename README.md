@@ -226,6 +226,18 @@ token.
 Both `credentials.toml` and `.olx-browser-profile/` hold credentials and are gitignored: never
 commit or share them.
 
+### Message a Seller
+
+```bash
+olx-tracker login     # once, so the browser window is signed in
+olx-tracker message "https://www.olx.pt/d/anuncio/..." "Olá! Ainda está disponível?"
+```
+
+`message` opens the ad in the same browser window as `login`, clicks the chat button and types
+your text. It then shows the message and asks `Send it to the seller? [y/N]`; only `y` sends it.
+It checks that OLX took the message, then closes the window. One command sends one message: the
+daemon never messages sellers.
+
 ### Retries
 
 Requests to OLX that fail for transient reasons (timeouts, dropped connections,

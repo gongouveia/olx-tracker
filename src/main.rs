@@ -228,6 +228,19 @@ enum Commands {
         timeout: u64,
     },
 
+    /// Send one chat message to the seller of an ad (asks before sending; needs `login` first)
+    Message {
+        /// Link to the ad, e.g. <https://www.olx.pt/d/anuncio/...>
+        url: String,
+
+        /// The message to send
+        text: String,
+
+        /// Chrome, Edge or Chromium executable (found automatically if omitted)
+        #[arg(long, env = "OLX_BROWSER")]
+        browser: Option<PathBuf>,
+    },
+
     /// Start HTTP server exposing the CLI actions
     Serve {
         /// Bind address (e.g., 127.0.0.1)
@@ -372,6 +385,9 @@ async fn main() -> Result<()> {
         }
         Commands::Set { key, value } => {
             commands::cmd_set(&store, &config, &key, value)?;
+        }
+        Commands::Message { url, text, browser } => {
+            commands::cmd_message(&store, &url, &text, browser).await?;
         }
         Commands::Login { browser, timeout } => {
             commands::cmd_login(&store, &config, browser, timeout).await?;
