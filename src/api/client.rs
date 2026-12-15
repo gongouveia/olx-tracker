@@ -2,14 +2,14 @@ use anyhow::{Context, Result};
 use fake_user_agent::get_rua;
 use reqwest::header::{
     ACCEPT, ACCEPT_ENCODING, ACCEPT_LANGUAGE, CACHE_CONTROL, CONNECTION, HOST, HeaderMap,
-    HeaderValue, REFERER,
+    HeaderValue, REFERER, RETRY_AFTER,
 };
-use reqwest::{Client, Proxy};
+use reqwest::{Client, Proxy, RequestBuilder, Response, StatusCode};
 use std::str::FromStr;
 use std::time::Duration;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
-use crate::config::Config;
+use crate::config::{ApiConfig, Config};
 
 use super::models::{LocationResponse, LocationResult, OfferData, SearchResponse};
 
@@ -25,6 +25,79 @@ fn mask_proxy_credentials(url: &str) -> String {
         }
     }
     url.to_string()
+}
+
+/// How transient request failures are retried
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RetryPolicy {
+    /// Retries after the first attempt (0 disables retrying)
+    pub max_retries: u32,
+    /// Backoff ceiling before the first retry; doubles on each further retry
+    pub base_delay: Duration,
+    /// Upper bound for any single wait, including a server's `Retry-After`
+    pub max_delay: Duration,
+}
+
+impl RetryPolicy {
+    pub const fn from_config(api: &ApiConfig) -> Self {
+        Self {
+            max_retries: api.max_retries,
+            base_delay: Duration::from_millis(api.retry_base_delay_ms),
+            max_delay: Duration::from_millis(api.retry_max_delay_ms),
+        }
+    }
+
+    /// Longest backoff before retry number `retry` (1-based), before jitter
+    pub fn backoff_ceiling(&self, retry: u32) -> Duration {
+        let factor = 2u32.saturating_pow(retry.saturating_sub(1));
+        self.base_delay.saturating_mul(factor).min(self.max_delay)
+    }
+
+    /// Wait before retry number `retry`. A server's `Retry-After` wins over the backoff;
+    /// otherwise the backoff ceiling is scaled by `jitter` (0.0..=1.0, "full jitter")
+    pub fn delay_for(&self, retry: u32, retry_after: Option<Duration>, jitter: f64) -> Duration {
+        retry_after.map_or_else(
+            || self.backoff_ceiling(retry).mul_f64(jitter.clamp(0.0, 1.0)),
+            |wait| wait.min(self.max_delay),
+        )
+    }
+}
+
+/// Whether a request outcome is worth another attempt
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Attempt {
+    Done,
+    Retry { retry_after: Option<Duration> },
+}
+
+const fn is_retryable_status(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 408 | 429 | 500 | 502 | 503 | 504)
+}
+
+fn is_retryable_error(err: &reqwest::Error) -> bool {
+    err.is_timeout() || err.is_connect() || err.is_request()
+}
+
+/// Parses a `Retry-After` header given in seconds; the HTTP-date form falls back to backoff
+fn parse_retry_after(value: Option<&HeaderValue>) -> Option<Duration> {
+    value?.to_str().ok()?.trim().parse::<u64>().ok().map(Duration::from_secs)
+}
+
+fn classify(outcome: &reqwest::Result<Response>) -> Attempt {
+    match outcome {
+        Ok(response) if is_retryable_status(response.status()) => {
+            Attempt::Retry { retry_after: parse_retry_after(response.headers().get(RETRY_AFTER)) }
+        }
+        Err(err) if is_retryable_error(err) => Attempt::Retry { retry_after: None },
+        _ => Attempt::Done,
+    }
+}
+
+fn describe(outcome: &reqwest::Result<Response>) -> String {
+    match outcome {
+        Ok(response) => format!("HTTP {}", response.status()),
+        Err(err) => err.to_string(),
+    }
 }
 
 /// Sort order for search results
@@ -75,6 +148,7 @@ pub struct OlxClient {
     base_url: String,
     bearer_token: Option<String>,
     request_delay: Duration,
+    retry: RetryPolicy,
 }
 
 #[derive(Debug, Clone)]
@@ -166,7 +240,36 @@ impl OlxClient {
             base_url: config.api.get_base_url().to_string(),
             bearer_token: config.auth.bearer_token.clone(),
             request_delay: Duration::from_millis(config.api.request_delay_ms),
+            retry: RetryPolicy::from_config(&config.api),
         })
+    }
+
+    /// Sends a request, retrying timeouts, connection errors and transient HTTP statuses.
+    /// Returns the last outcome once retries run out, so callers report it as before.
+    async fn send_with_retry<F>(&self, build: F) -> reqwest::Result<Response>
+    where
+        F: Fn() -> RequestBuilder,
+    {
+        let mut retry = 0;
+        loop {
+            let outcome = build().send().await;
+            let Attempt::Retry { retry_after } = classify(&outcome) else {
+                return outcome;
+            };
+            if retry >= self.retry.max_retries {
+                return outcome;
+            }
+            retry += 1;
+            let delay = self.retry.delay_for(retry, retry_after, fastrand::f64());
+            warn!(
+                "OLX request failed ({}); retry {}/{} in {:?}",
+                describe(&outcome),
+                retry,
+                self.retry.max_retries,
+                delay
+            );
+            tokio::time::sleep(delay).await;
+        }
     }
 
     /// Lookup city ID from city name using autocomplete API
@@ -180,7 +283,10 @@ impl OlxClient {
 
         debug!("Looking up city: {}", url);
 
-        let response = self.client.get(&url).send().await.context("Failed to lookup city")?;
+        let response = self
+            .send_with_retry(|| self.client.get(&url))
+            .await
+            .context("Failed to lookup city")?;
 
         let status = response.status();
         if !status.is_success() {
@@ -235,14 +341,17 @@ impl OlxClient {
 
         debug!("Searching OLX: {}", url);
 
-        let mut request = self.client.get(&url);
+        let build_request = || {
+            let request = self.client.get(&url);
+            // Add bearer token only if provided (OLX search is public)
+            match &self.bearer_token {
+                Some(token) => request.header("Authorization", format!("Bearer {token}")),
+                None => request,
+            }
+        };
 
-        // Add bearer token only if provided (OLX search is public)
-        if let Some(token) = &self.bearer_token {
-            request = request.header("Authorization", format!("Bearer {token}"));
-        }
-
-        let response = request.send().await.context("Failed to send search request")?;
+        let response =
+            self.send_with_retry(build_request).await.context("Failed to send search request")?;
 
         let status = response.status();
         if !status.is_success() {
@@ -337,8 +446,43 @@ mod tests {
         ApiConfig, AuthConfig, DatabaseConfig, DealConfig, NotificationConfig, OlxCountry,
         ProxyConfig,
     };
-    use wiremock::matchers::method;
+    use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn make_retry_client(server: &MockServer, max_retries: u32) -> OlxClient {
+        let mut config = make_test_config(server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", server.uri()));
+        config.api.max_retries = max_retries;
+        OlxClient::new(&config).unwrap()
+    }
+
+    fn one_offer_body() -> serde_json::Value {
+        serde_json::json!({
+            "data": [{"id": 1, "title": "Item", "url": "https://test.com/1", "params": []}],
+            "metadata": {"total_elements": 1}
+        })
+    }
+
+    async fn mount_once(server: &MockServer, template: ResponseTemplate) {
+        Mock::given(method("GET"))
+            .respond_with(template)
+            .up_to_n_times(1)
+            .with_priority(1)
+            .mount(server)
+            .await;
+    }
+
+    async fn mount_always(server: &MockServer, template: ResponseTemplate) {
+        Mock::given(method("GET")).respond_with(template).mount(server).await;
+    }
+
+    async fn request_count(server: &MockServer) -> usize {
+        server.received_requests().await.unwrap().len()
+    }
+
+    fn search_params() -> SearchParams {
+        SearchParams { query: "test".to_string(), ..Default::default() }
+    }
 
     fn make_test_config(base_url: String) -> Config {
         Config {
@@ -348,6 +492,9 @@ mod tests {
                 country: OlxCountry::Pt,
                 request_delay_ms: 0,
                 base_url: Some(base_url),
+                max_retries: 3,
+                retry_base_delay_ms: 1,
+                retry_max_delay_ms: 5,
             },
             proxy: ProxyConfig { enabled: false, url: None },
             deals: DealConfig::default(),
@@ -639,5 +786,193 @@ mod tests {
         // Test request_delay() method (line 264)
         let delay = client.request_delay();
         assert_eq!(delay.as_millis(), 1500);
+    }
+
+    #[test]
+    fn test_backoff_ceiling_doubles_then_caps() {
+        let policy = RetryPolicy {
+            max_retries: 6,
+            base_delay: Duration::from_millis(100),
+            max_delay: Duration::from_millis(1000),
+        };
+        let ceilings: Vec<u128> = (1..=6).map(|r| policy.backoff_ceiling(r).as_millis()).collect();
+        assert_eq!(ceilings, vec![100, 200, 400, 800, 1000, 1000]);
+    }
+
+    #[test]
+    fn test_backoff_ceiling_does_not_overflow() {
+        let policy = RetryPolicy {
+            max_retries: u32::MAX,
+            base_delay: Duration::from_secs(1),
+            max_delay: Duration::from_secs(30),
+        };
+        assert_eq!(policy.backoff_ceiling(u32::MAX), Duration::from_secs(30));
+    }
+
+    #[test]
+    fn test_delay_for_applies_full_jitter() {
+        let policy = RetryPolicy {
+            max_retries: 3,
+            base_delay: Duration::from_millis(100),
+            max_delay: Duration::from_millis(1000),
+        };
+        assert_eq!(policy.delay_for(3, None, 0.0), Duration::ZERO);
+        assert_eq!(policy.delay_for(3, None, 0.5), Duration::from_millis(200));
+        assert_eq!(policy.delay_for(3, None, 1.0), Duration::from_millis(400));
+        assert_eq!(policy.delay_for(3, None, 7.0), Duration::from_millis(400));
+    }
+
+    #[test]
+    fn test_delay_for_prefers_retry_after_capped_at_max() {
+        let policy = RetryPolicy {
+            max_retries: 3,
+            base_delay: Duration::from_millis(100),
+            max_delay: Duration::from_millis(1000),
+        };
+        let short = Some(Duration::from_millis(300));
+        assert_eq!(policy.delay_for(1, short, 0.0), Duration::from_millis(300));
+        let long = Some(Duration::from_secs(120));
+        assert_eq!(policy.delay_for(1, long, 0.0), Duration::from_millis(1000));
+    }
+
+    #[test]
+    fn test_retry_policy_from_config() {
+        let config = make_test_config("http://test.com".to_string());
+        let policy = RetryPolicy::from_config(&config.api);
+        assert_eq!(
+            policy,
+            RetryPolicy {
+                max_retries: 3,
+                base_delay: Duration::from_millis(1),
+                max_delay: Duration::from_millis(5),
+            }
+        );
+    }
+
+    #[test]
+    fn test_parse_retry_after() {
+        let seconds = HeaderValue::from_static("7");
+        assert_eq!(parse_retry_after(Some(&seconds)), Some(Duration::from_secs(7)));
+        let padded = HeaderValue::from_static(" 2 ");
+        assert_eq!(parse_retry_after(Some(&padded)), Some(Duration::from_secs(2)));
+        let date = HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT");
+        assert_eq!(parse_retry_after(Some(&date)), None);
+        assert_eq!(parse_retry_after(None), None);
+    }
+
+    #[test]
+    fn test_retryable_statuses() {
+        let retryable: Vec<u16> = [200, 400, 401, 403, 404, 408, 429, 500, 501, 502, 503, 504]
+            .into_iter()
+            .filter(|code| is_retryable_status(StatusCode::from_u16(*code).unwrap()))
+            .collect();
+        assert_eq!(retryable, vec![408, 429, 500, 502, 503, 504]);
+    }
+
+    #[tokio::test]
+    async fn test_connection_refused_is_retryable() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+
+        let err = reqwest::get(format!("http://{addr}/")).await.unwrap_err();
+        assert!(is_retryable_error(&err), "expected a retryable error, got {err:?}");
+    }
+
+    #[tokio::test]
+    async fn test_search_retries_transient_status_then_succeeds() {
+        let server = MockServer::start().await;
+        mount_once(&server, ResponseTemplate::new(503)).await;
+        mount_always(&server, ResponseTemplate::new(200).set_body_json(one_offer_body())).await;
+
+        let result = make_retry_client(&server, 3).search(&search_params()).await;
+
+        assert_eq!(result.unwrap().data.len(), 1);
+        assert_eq!(request_count(&server).await, 2);
+    }
+
+    #[tokio::test]
+    async fn test_search_honours_retry_after_on_429() {
+        let server = MockServer::start().await;
+        // Retry-After asks for 1s; the 5ms retry_max_delay cap keeps the test fast
+        mount_once(&server, ResponseTemplate::new(429).insert_header("Retry-After", "1")).await;
+        mount_always(&server, ResponseTemplate::new(200).set_body_json(one_offer_body())).await;
+
+        let started = std::time::Instant::now();
+        let result = make_retry_client(&server, 3).search(&search_params()).await;
+
+        assert!(result.is_ok());
+        assert_eq!(request_count(&server).await, 2);
+        assert!(started.elapsed() < Duration::from_millis(900));
+    }
+
+    #[tokio::test]
+    async fn test_search_does_not_retry_client_errors() {
+        let server = MockServer::start().await;
+        mount_always(&server, ResponseTemplate::new(404)).await;
+
+        let result = make_retry_client(&server, 3).search(&search_params()).await;
+
+        assert!(result.unwrap_err().to_string().contains("404"));
+        assert_eq!(request_count(&server).await, 1);
+    }
+
+    #[tokio::test]
+    async fn test_search_gives_up_after_max_retries() {
+        let server = MockServer::start().await;
+        mount_always(&server, ResponseTemplate::new(503)).await;
+
+        let result = make_retry_client(&server, 2).search(&search_params()).await;
+
+        assert!(result.unwrap_err().to_string().contains("503"));
+        assert_eq!(request_count(&server).await, 3);
+    }
+
+    #[tokio::test]
+    async fn test_search_zero_retries_sends_once() {
+        let server = MockServer::start().await;
+        mount_always(&server, ResponseTemplate::new(503)).await;
+
+        let result = make_retry_client(&server, 0).search(&search_params()).await;
+
+        assert!(result.is_err());
+        assert_eq!(request_count(&server).await, 1);
+    }
+
+    #[tokio::test]
+    async fn test_search_retries_keep_bearer_token() {
+        let server = MockServer::start().await;
+        mount_once(&server, ResponseTemplate::new(502)).await;
+        mount_always(&server, ResponseTemplate::new(200).set_body_json(one_offer_body())).await;
+
+        make_retry_client(&server, 3).search(&search_params()).await.unwrap();
+
+        let auth: Vec<_> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.headers.get("authorization").map(|v| v.to_str().unwrap().to_string()))
+            .collect();
+        assert_eq!(auth, vec![Some("Bearer test_token".to_string()); 2]);
+    }
+
+    #[tokio::test]
+    async fn test_lookup_city_retries_transient_status() {
+        let server = MockServer::start().await;
+        let body = serde_json::json!({
+            "data": [{"id": 1, "city": {"id": 13, "name": "Porto"}, "region": null, "municipality": null}]
+        });
+        mount_once(&server, ResponseTemplate::new(504)).await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/geo-encoder/location-autocomplete/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+
+        let location = make_retry_client(&server, 3).lookup_city("Porto").await.unwrap();
+
+        assert_eq!(location.unwrap().city.id, Some(13));
+        assert_eq!(request_count(&server).await, 2);
     }
 }

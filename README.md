@@ -176,6 +176,19 @@ check_interval_minutes = 15
 discord_webhook = "https://discord.com/api/webhooks/..."
 ```
 
+### Retries
+
+Requests to OLX that fail for transient reasons (timeouts, dropped connections,
+`408`, `429`, `500`, `502`, `503`, `504`) are retried with exponential backoff and
+jitter. Other errors fail immediately. Tune it in the `[api]` section:
+
+```toml
+[api]
+max_retries = 3            # 0 disables retrying
+retry_base_delay_ms = 1000 # doubles on each retry
+retry_max_delay_ms = 30000 # cap, also applied to a Retry-After header
+```
+
 ## Examples
 
 ### Find cheap PS5 near Porto
@@ -206,7 +219,7 @@ olx-tracker search "bicicleta" --city "Lisboa"              # Lisboa area
 
 ## How It Works
 
-1. **Search** — Queries OLX.pt API with your filters
+1. **Search** — Queries OLX.pt API with your filters, retrying transient failures
 2. **Parse** — Extracts listings, prices, locations, URLs
 3. **Track** — Saves seen listings to avoid duplicate alerts
 4. **Notify** — Sends webhooks when new matching listings appear
