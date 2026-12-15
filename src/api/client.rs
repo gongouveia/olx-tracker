@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 use fake_user_agent::get_rua;
 use reqwest::header::{
-    ACCEPT, ACCEPT_ENCODING, ACCEPT_LANGUAGE, CACHE_CONTROL, CONNECTION, HOST, HeaderMap,
-    HeaderValue, REFERER, RETRY_AFTER,
+    ACCEPT, ACCEPT_ENCODING, ACCEPT_LANGUAGE, AUTHORIZATION, CACHE_CONTROL, CONNECTION, HOST,
+    HeaderMap, HeaderValue, REFERER, RETRY_AFTER,
 };
 use reqwest::{Client, Proxy, RequestBuilder, Response, StatusCode};
 use std::str::FromStr;
@@ -10,21 +10,29 @@ use std::time::Duration;
 use tracing::{debug, info, warn};
 
 use crate::config::{ApiConfig, Config};
+use crate::secret::Secret;
 
 use super::models::{LocationResponse, LocationResult, OfferData, SearchResponse};
 
 /// Mask credentials in proxy URL for safe logging
 fn mask_proxy_credentials(url: &str) -> String {
-    // Try to parse and mask credentials like "user:pass@host"
-    if let Some(at_pos) = url.find('@') {
-        // Find the protocol separator
-        if let Some(proto_end) = url.find("://") {
-            let proto = &url[..proto_end + 3];
-            let after_at = &url[at_pos + 1..];
-            return format!("{proto}***:***@{after_at}");
-        }
-    }
-    url.to_string()
+    // The last '@' ends the userinfo: a password may itself contain '@'.
+    // Without a scheme everything before it is still credentials, so mask it too.
+    let Some(at_pos) = url.rfind('@') else {
+        return url.to_string();
+    };
+    let proto = url.find("://").map_or("", |end| &url[..end + 3]);
+    format!("{proto}***:***@{}", &url[at_pos + 1..])
+}
+
+/// `Authorization: Bearer` value marked sensitive, so reqwest and hyper redact it in `Debug`.
+/// The error names the setting, never the value.
+fn bearer_header(token: &Secret) -> Result<HeaderValue> {
+    let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose())).map_err(|_| {
+        anyhow::anyhow!("auth.bearer_token contains characters not allowed in an HTTP header")
+    })?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 /// How transient request failures are retried
@@ -146,7 +154,7 @@ impl FromStr for SortOrder {
 pub struct OlxClient {
     client: Client,
     base_url: String,
-    bearer_token: Option<String>,
+    bearer_header: Option<HeaderValue>,
     request_delay: Duration,
     retry: RetryPolicy,
 }
@@ -238,7 +246,7 @@ impl OlxClient {
         Ok(Self {
             client,
             base_url: config.api.get_base_url().to_string(),
-            bearer_token: config.auth.bearer_token.clone(),
+            bearer_header: config.auth.bearer_token.as_ref().map(bearer_header).transpose()?,
             request_delay: Duration::from_millis(config.api.request_delay_ms),
             retry: RetryPolicy::from_config(&config.api),
         })
@@ -344,8 +352,8 @@ impl OlxClient {
         let build_request = || {
             let request = self.client.get(&url);
             // Add bearer token only if provided (OLX search is public)
-            match &self.bearer_token {
-                Some(token) => request.header("Authorization", format!("Bearer {token}")),
+            match &self.bearer_header {
+                Some(value) => request.header(AUTHORIZATION, value.clone()),
                 None => request,
             }
         };
@@ -486,7 +494,7 @@ mod tests {
 
     fn make_test_config(base_url: String) -> Config {
         Config {
-            auth: AuthConfig { bearer_token: Some("test_token".to_string()) },
+            auth: AuthConfig { bearer_token: Some("test_token".into()) },
             api: ApiConfig {
                 user_agent: "Mozilla/5.0 Test".to_string(),
                 country: OlxCountry::Pt,
@@ -683,10 +691,49 @@ mod tests {
 
     #[test]
     fn test_mask_proxy_credentials_no_protocol() {
-        // Edge case: @ symbol but no protocol - should return unchanged
-        let url = "user:pass@host:port";
-        let masked = mask_proxy_credentials(url);
-        assert_eq!(masked, url);
+        let masked = mask_proxy_credentials("user:pass@host:port");
+        assert_eq!(masked, "***:***@host:port");
+    }
+
+    #[test]
+    fn test_mask_proxy_credentials_password_with_at_sign() {
+        let masked = mask_proxy_credentials("socks5://user:p@ss@proxy.example.com:1080");
+        assert_eq!(masked, "socks5://***:***@proxy.example.com:1080");
+    }
+
+    #[test]
+    fn test_client_debug_does_not_print_bearer_token() {
+        let mut config = make_test_config("http://localhost".to_string());
+        config.auth.bearer_token = Some("eyJ-very-secret-token".into());
+
+        let printed = format!("{:?}", OlxClient::new(&config).unwrap());
+
+        assert!(!printed.contains("very-secret"), "{printed}");
+    }
+
+    #[test]
+    fn test_client_debug_does_not_print_proxy_password() {
+        let mut config = make_test_config("http://localhost".to_string());
+        config.proxy = ProxyConfig {
+            enabled: true,
+            url: Some("socks5://user:hunter2-proxy-pass@127.0.0.1:1080".to_string()),
+        };
+
+        let printed = format!("{:?}", OlxClient::new(&config).unwrap());
+
+        assert!(!printed.contains("hunter2-proxy-pass"), "{printed}");
+    }
+
+    #[test]
+    fn test_invalid_bearer_token_error_does_not_print_it() {
+        let mut config = make_test_config("http://localhost".to_string());
+        config.auth.bearer_token = Some("very-secret\nvalue".into());
+
+        let err = OlxClient::new(&config).unwrap_err();
+
+        let printed = format!("{err:?}");
+        assert!(printed.contains("auth.bearer_token"), "{printed}");
+        assert!(!printed.contains("very-secret"), "{printed}");
     }
 
     #[test]

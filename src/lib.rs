@@ -5,6 +5,7 @@ pub mod filters;
 pub mod flags;
 pub mod format;
 pub mod notify;
+pub mod secret;
 pub mod server;
 pub mod tracker;
 
@@ -17,4 +18,5 @@ pub use format::{
     FormatParams, OutputFormat, format_results, link_cell, stdout_supports_hyperlinks, truncate,
 };
 pub use notify::{MultiNotifier, Notifier};
+pub use secret::Secret;
 pub use tracker::SearchTracker;

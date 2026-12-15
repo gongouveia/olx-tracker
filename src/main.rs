@@ -252,11 +252,11 @@ async fn main() -> Result<()> {
     }
 
     if let Some(discord_url) = &cli.discord {
-        config.notifications.discord_webhook_url = Some(discord_url.clone());
+        config.notifications.discord_webhook_url = Some(discord_url.clone().into());
     }
 
     if let Some(webhook_url) = &cli.webhook {
-        config.notifications.webhook_url = Some(webhook_url.clone());
+        config.notifications.webhook_url = Some(webhook_url.clone().into());
     }
 
     if let Some(threshold) = cli.deal_threshold {
