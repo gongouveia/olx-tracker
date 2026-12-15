@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -6,6 +6,7 @@ use tracing_subscriber::EnvFilter;
 
 use olx_tracker::Config;
 use olx_tracker::Database;
+use olx_tracker::auth::CredentialStore;
 use olx_tracker::server;
 
 mod commands;
@@ -207,6 +208,26 @@ enum Commands {
         format: String,
     },
 
+    /// Store a setting. Settable: `olx.access_token` (omit the value to paste it at a prompt)
+    Set {
+        /// Setting name, e.g. `olx.access_token`
+        key: String,
+
+        /// New value; leave out to be prompted, which keeps it out of shell history
+        value: Option<String>,
+    },
+
+    /// Open an OLX login window, sign in by hand, and store the token OLX issues
+    Login {
+        /// Chrome, Edge or Chromium executable (found automatically if omitted)
+        #[arg(long, env = "OLX_BROWSER")]
+        browser: Option<PathBuf>,
+
+        /// Minutes to wait for the sign-in to finish
+        #[arg(long, default_value = "10")]
+        timeout: u64,
+    },
+
     /// Start HTTP server exposing the CLI actions
     Serve {
         /// Bind address (e.g., 127.0.0.1)
@@ -287,6 +308,9 @@ async fn main() -> Result<()> {
         config.api.user_agent = ua.clone();
     }
 
+    let store = CredentialStore::beside(Path::new(&cli.config));
+    config.auth.credentials_path = Some(store.path().to_path_buf());
+
     // Use CLI db path if provided, otherwise use config
     let db_path = cli.db.as_deref().unwrap_or(&config.database.path);
     let db = Database::open(db_path)?;
@@ -345,6 +369,12 @@ async fn main() -> Result<()> {
                 &format,
             )
             .await?;
+        }
+        Commands::Set { key, value } => {
+            commands::cmd_set(&store, &config, &key, value)?;
+        }
+        Commands::Login { browser, timeout } => {
+            commands::cmd_login(&store, &config, browser, timeout).await?;
         }
         Commands::Serve { host, port, api_key, timeout } => {
             server::serve(db_path.to_string(), &config, host, port, api_key, timeout).await?;

@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::secret::Secret;
@@ -40,6 +40,13 @@ impl OlxCountry {
     }
 }
 
+impl OlxCountry {
+    /// The OLX website for this country, without a trailing slash
+    pub fn site_url(self) -> &'static str {
+        self.api_base_url().trim_end_matches("/api/v1/offers")
+    }
+}
+
 impl FromStr for OlxCountry {
     type Err = String;
 
@@ -75,9 +82,12 @@ pub struct Config {
 
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct AuthConfig {
-    /// Bearer token (optional - OLX search is public)
+    /// Bearer token (optional - OLX search is public). Wins over the stored one.
     #[serde(default)]
     pub bearer_token: Option<Secret>,
+    /// `credentials.toml` written by `set olx.access_token` and `login`; set by the CLI
+    #[serde(skip)]
+    pub credentials_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -301,6 +311,12 @@ mod tests {
         assert_eq!(config.database.path, "custom.db");
         assert_eq!(config.deals.threshold_pct, 30.0);
         assert_eq!(config.deals.target_price, Some(299.0));
+    }
+
+    #[test]
+    fn test_site_urls() {
+        assert_eq!(OlxCountry::Pt.site_url(), "https://www.olx.pt");
+        assert_eq!(OlxCountry::Uz.site_url(), "https://www.olx.uz");
     }
 
     #[test]
