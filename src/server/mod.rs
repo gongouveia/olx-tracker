@@ -33,20 +33,7 @@ pub use state::AppState;
 
 use crate::Config;
 
-/// Default timeout for blocking operations (60 seconds)
-const DEFAULT_TIMEOUT_SECS: u64 = 60;
-
 pub async fn serve(
-    db_path: String,
-    config: &Config,
-    host: String,
-    port: u16,
-    api_key: Option<String>,
-) -> AnyResult<()> {
-    serve_with_timeout(db_path, config, host, port, api_key, DEFAULT_TIMEOUT_SECS).await
-}
-
-pub async fn serve_with_timeout(
     db_path: String,
     config: &Config,
     host: String,

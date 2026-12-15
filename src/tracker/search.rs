@@ -672,14 +672,4 @@ mod tests {
         let cloned = result.clone();
         assert_eq!(cloned.search_id, result.search_id);
     }
-
-    #[tokio::test]
-    async fn test_search_tracker_default_filters() {
-        let db = Database::open_in_memory().unwrap();
-        let client = MockClient::new(vec![]);
-        let tracker = SearchTracker::new(&db, &client, DealConfig::default());
-
-        // Default filter chain should be empty
-        assert!(tracker.filters.is_empty());
-    }
 }

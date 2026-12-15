@@ -59,37 +59,6 @@ impl PriceAnalyzer {
 
         false
     }
-
-    /// Check if price is significantly below average (good deal)
-    /// Uses custom threshold percentage
-    pub fn is_good_deal(&self, price: Option<f64>, threshold_pct: f64) -> bool {
-        let Some(price) = price else {
-            return false;
-        };
-
-        if let Some(avg) = self.avg_price {
-            let threshold = avg * (1.0 - threshold_pct / 100.0);
-            return price < threshold;
-        }
-
-        false
-    }
-
-    /// Calculate how much below average a price is (as percentage)
-    pub fn discount_percentage(&self, price: Option<f64>) -> Option<f64> {
-        let price = price?;
-        let avg = self.avg_price?;
-
-        if avg > 0.0 { Some(((avg - price) / avg) * 100.0) } else { None }
-    }
-
-    pub const fn avg_price(&self) -> Option<f64> {
-        self.avg_price
-    }
-
-    pub const fn threshold_pct(&self) -> f64 {
-        self.threshold_pct
-    }
 }
 
 #[cfg(test)]
@@ -153,56 +122,5 @@ mod tests {
         let analyzer = PriceAnalyzer::new(&stats, Some(300.0), &config);
 
         assert!(!analyzer.is_deal(None));
-    }
-
-    #[test]
-    fn test_good_deal_custom_threshold() {
-        let stats = make_stats(Some(100.0));
-        let config = make_deal_config(20.0, None);
-        let analyzer = PriceAnalyzer::new(&stats, None, &config);
-
-        // Using custom 40% threshold (not the config's 20%)
-        assert!(analyzer.is_good_deal(Some(50.0), 40.0)); // 50% below avg
-        assert!(!analyzer.is_good_deal(Some(70.0), 40.0)); // Only 30% below
-    }
-
-    #[test]
-    fn test_discount_percentage() {
-        let stats = make_stats(Some(100.0));
-        let config = make_deal_config(20.0, None);
-        let analyzer = PriceAnalyzer::new(&stats, None, &config);
-
-        assert_eq!(analyzer.discount_percentage(Some(80.0)), Some(20.0));
-        assert_eq!(analyzer.discount_percentage(Some(50.0)), Some(50.0));
-        assert_eq!(analyzer.discount_percentage(Some(100.0)), Some(0.0));
-        assert!(analyzer.discount_percentage(Some(120.0)).unwrap() < 0.0);
-    }
-
-    #[test]
-    fn test_is_good_deal_no_price() {
-        let stats = make_stats(Some(100.0));
-        let config = make_deal_config(20.0, None);
-        let analyzer = PriceAnalyzer::new(&stats, None, &config);
-
-        assert!(!analyzer.is_good_deal(None, 40.0));
-    }
-
-    #[test]
-    fn test_is_good_deal_no_avg_price() {
-        let stats = make_stats(None); // No average price
-        let config = make_deal_config(20.0, None);
-        let analyzer = PriceAnalyzer::new(&stats, None, &config);
-
-        assert!(!analyzer.is_good_deal(Some(50.0), 40.0));
-    }
-
-    #[test]
-    fn test_getters() {
-        let stats = make_stats(Some(123.45));
-        let config = make_deal_config(35.5, None);
-        let analyzer = PriceAnalyzer::new(&stats, None, &config);
-
-        assert_eq!(analyzer.avg_price(), Some(123.45));
-        assert_eq!(analyzer.threshold_pct(), 35.5);
     }
 }

@@ -214,10 +214,6 @@ impl Config {
         Self::default()
     }
 
-    pub fn load_or_default<P: AsRef<Path>>(path: P) -> Self {
-        Self::load(path).unwrap_or_default()
-    }
-
     fn validate(&self) -> Result<()> {
         if self.proxy.enabled && self.proxy.url.is_none() {
             anyhow::bail!("Proxy URL is required when proxy is enabled");
@@ -379,12 +375,6 @@ mod tests {
         assert!(config.auth.bearer_token.is_none());
         assert!(!config.proxy.enabled);
         assert_eq!(config.deals.threshold_pct, 20.0);
-    }
-
-    #[test]
-    fn test_load_or_default_with_nonexistent_file() {
-        let config = Config::load_or_default("nonexistent.toml");
-        assert_eq!(config.deals.threshold_pct, 20.0); // Should return default
     }
 
     #[test]

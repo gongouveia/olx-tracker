@@ -718,7 +718,7 @@ mod tests {
         let mut config = make_test_config("http://test.com".to_string());
         config.api.user_agent = "CustomBot/1.0".to_string(); // Non-Mozilla user agent
 
-        // Should trigger fake_user_agent generation (line 111)
+        // Should trigger fake_user_agent generation for a non-browser user agent
         let client = OlxClient::new(&config);
         assert!(client.is_ok());
     }
@@ -748,9 +748,9 @@ mod tests {
 
         let params = SearchParams {
             query: "test".to_string(),
-            city_id: Some(123),     // Cover line 230
-            radius_km: Some(50),    // Cover line 234
-            category_id: Some(456), // Cover line 238
+            city_id: Some(123),
+            radius_km: Some(50),
+            category_id: Some(456),
             ..Default::default()
         };
 
@@ -772,7 +772,7 @@ mod tests {
         config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
         let client = OlxClient::new(&config).unwrap();
 
-        // Should fail with error (covers line 192-194)
+        // Should fail with error
         let result = client.lookup_city("test").await;
         assert!(result.is_err());
     }
@@ -783,7 +783,6 @@ mod tests {
         config.api.request_delay_ms = 1500;
         let client = OlxClient::new(&config).unwrap();
 
-        // Test request_delay() method (line 264)
         let delay = client.request_delay();
         assert_eq!(delay.as_millis(), 1500);
     }

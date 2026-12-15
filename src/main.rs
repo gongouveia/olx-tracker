@@ -347,8 +347,7 @@ async fn main() -> Result<()> {
             .await?;
         }
         Commands::Serve { host, port, api_key, timeout } => {
-            server::serve_with_timeout(db_path.to_string(), &config, host, port, api_key, timeout)
-                .await?;
+            server::serve(db_path.to_string(), &config, host, port, api_key, timeout).await?;
         }
     }
 

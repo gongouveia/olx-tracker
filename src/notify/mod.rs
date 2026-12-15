@@ -45,10 +45,6 @@ impl MultiNotifier {
 
         Self { notifiers, config }
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.notifiers.is_empty()
-    }
 }
 
 #[async_trait]
@@ -172,7 +168,6 @@ mod tests {
             make_test_config(Some("https://example.com/hook".to_string()), None, true, true, true);
         let multi = MultiNotifier::from_config(config);
         assert_eq!(multi.notifiers.len(), 1);
-        assert!(!multi.is_empty());
     }
 
     #[test]
@@ -181,7 +176,6 @@ mod tests {
             make_test_config(None, Some("https://discord.com/hook".to_string()), true, true, true);
         let multi = MultiNotifier::from_config(config);
         assert_eq!(multi.notifiers.len(), 1);
-        assert!(!multi.is_empty());
     }
 
     #[test]
@@ -195,7 +189,6 @@ mod tests {
         );
         let multi = MultiNotifier::from_config(config);
         assert_eq!(multi.notifiers.len(), 2);
-        assert!(!multi.is_empty());
     }
 
     #[test]
@@ -203,19 +196,6 @@ mod tests {
         let config = make_test_config(None, None, true, true, true);
         let multi = MultiNotifier::from_config(config);
         assert_eq!(multi.notifiers.len(), 0);
-        assert!(multi.is_empty());
-    }
-
-    #[test]
-    fn test_is_empty() {
-        let empty_config = make_test_config(None, None, true, true, true);
-        let empty_multi = MultiNotifier::from_config(empty_config);
-        assert!(empty_multi.is_empty());
-
-        let non_empty_config =
-            make_test_config(Some("https://example.com/hook".to_string()), None, true, true, true);
-        let non_empty_multi = MultiNotifier::from_config(non_empty_config);
-        assert!(!non_empty_multi.is_empty());
     }
 
     #[tokio::test]

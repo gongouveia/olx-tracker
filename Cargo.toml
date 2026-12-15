@@ -27,12 +27,10 @@ chrono = { version = "0.4", default-features = false, features = [
     "serde",
 ] }
 anyhow = "1"
-thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 async-trait = "0.1"
 urlencoding = "2"
-shellexpand = "3"
 
 [dev-dependencies]
 tokio-test = "0.4"

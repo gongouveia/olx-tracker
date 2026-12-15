@@ -48,14 +48,6 @@ pub struct SearchStats {
     pub last_updated_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct PriceHistory {
-    pub id: i64,
-    pub listing_id: i64,
-    pub price: Option<f64>,
-    pub recorded_at: String,
-}
-
 #[derive(Debug)]
 pub struct Database {
     conn: Connection,
@@ -72,6 +64,7 @@ impl Database {
         Ok(Self { conn })
     }
 
+    #[cfg(test)]
     pub fn open_in_memory() -> Result<Self> {
         let mut conn = Connection::open_in_memory()?;
         conn.execute_batch("PRAGMA foreign_keys = ON;")?;
@@ -110,15 +103,6 @@ impl Database {
             first_seen_at: row.get(9)?,
             last_seen_at: row.get(10)?,
             is_deal: row.get::<_, i32>(11)? != 0,
-        })
-    }
-
-    fn map_price_history_row(row: &rusqlite::Row) -> rusqlite::Result<PriceHistory> {
-        Ok(PriceHistory {
-            id: row.get(0)?,
-            listing_id: row.get(1)?,
-            price: row.get(2)?,
-            recorded_at: row.get(3)?,
         })
     }
 
@@ -303,19 +287,6 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_price_history(&self, listing_id: i64) -> Result<Vec<PriceHistory>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, listing_id, price, recorded_at FROM price_history
-             WHERE listing_id = ?1 ORDER BY recorded_at DESC",
-        )?;
-
-        let history = stmt
-            .query_map(params![listing_id], Self::map_price_history_row)?
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(history)
-    }
-
     // Search stats operations
 
     pub fn update_search_stats(&self, search_id: i64) -> Result<SearchStats> {
@@ -375,6 +346,17 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn recorded_prices(db: &Database, listing_id: i64) -> Vec<Option<f64>> {
+        let mut stmt = db
+            .conn
+            .prepare("SELECT price FROM price_history WHERE listing_id = ?1 ORDER BY id")
+            .unwrap();
+        stmt.query_map(params![listing_id], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    }
 
     #[test]
     fn test_search_crud() {
@@ -451,9 +433,7 @@ mod tests {
         assert_eq!(listing.title, "iPhone 12 Pro");
         assert_eq!(listing.price, Some(350.0));
 
-        // Check price history
-        let history = db.get_price_history(12345).unwrap();
-        assert_eq!(history.len(), 2);
+        assert_eq!(recorded_prices(&db, 12345).len(), 2);
     }
 
     #[test]
@@ -620,11 +600,7 @@ mod tests {
         db.upsert_listing(1, search_id, "Item", Some(90.0), "EUR", "url", None, None, None)
             .unwrap();
 
-        let history = db.get_price_history(1).unwrap();
-        assert_eq!(history.len(), 3);
-        assert_eq!(history[0].price, Some(100.0));
-        assert_eq!(history[1].price, Some(80.0));
-        assert_eq!(history[2].price, Some(90.0));
+        assert_eq!(recorded_prices(&db, 1), vec![Some(100.0), Some(80.0), Some(90.0)]);
     }
 
     #[test]

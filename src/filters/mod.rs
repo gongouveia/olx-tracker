@@ -89,14 +89,6 @@ impl FilterChain {
         }
         true
     }
-
-    pub fn len(&self) -> usize {
-        self.filters.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.filters.is_empty()
-    }
 }
 
 #[cfg(test)]
@@ -191,22 +183,7 @@ mod tests {
     #[test]
     fn test_filter_chain_with_defaults() {
         let chain = FilterChain::with_defaults();
-        assert_eq!(chain.len(), 3); // keyword, price, radius
-        assert!(!chain.is_empty());
-    }
-
-    #[test]
-    fn test_filter_chain_len_and_empty() {
-        let mut chain = FilterChain::new();
-        assert_eq!(chain.len(), 0);
-        assert!(chain.is_empty());
-
-        chain.add(Box::new(AlwaysPass));
-        assert_eq!(chain.len(), 1);
-        assert!(!chain.is_empty());
-
-        chain.add(Box::new(AlwaysPass));
-        assert_eq!(chain.len(), 2);
+        assert_eq!(chain.filters.len(), 3); // keyword, price, radius
     }
 
     #[test]

@@ -84,15 +84,6 @@ pub enum ParamValue {
 }
 
 impl OfferParam {
-    pub fn get_value(&self) -> Option<String> {
-        match &self.value {
-            Some(ParamValue::Simple(s)) => Some(s.clone()),
-            Some(ParamValue::Labeled { label, .. }) => Some(label.clone()),
-            Some(ParamValue::Numeric { value, .. }) => Some(value.to_string()),
-            Some(ParamValue::Other(_)) | None => None,
-        }
-    }
-
     pub fn get_numeric_value(&self) -> Option<f64> {
         match &self.value {
             Some(ParamValue::Numeric { value, .. }) => Some(*value),
@@ -135,11 +126,6 @@ impl OfferPhoto {
     /// Get thumbnail URL (400x300 by default)
     pub fn thumbnail_url(&self) -> String {
         self.link.replace("{width}x{height}", "400x300")
-    }
-
-    /// Get full size URL (1200x900)
-    pub fn full_url(&self) -> String {
-        self.link.replace("{width}x{height}", "1200x900")
     }
 }
 
@@ -236,7 +222,6 @@ mod tests {
         };
 
         assert_eq!(photo.thumbnail_url(), "https://example.com/img/400x300/test.jpg");
-        assert_eq!(photo.full_url(), "https://example.com/img/1200x900/test.jpg");
     }
 
     #[test]
@@ -320,7 +305,6 @@ mod tests {
             value: Some(ParamValue::Simple("Used".to_string())),
         };
 
-        assert_eq!(param.get_value(), Some("Used".to_string()));
         assert_eq!(param.get_numeric_value(), None);
     }
 
@@ -335,7 +319,6 @@ mod tests {
             }),
         };
 
-        assert_eq!(param.get_value(), Some("Diesel".to_string()));
         assert_eq!(param.get_numeric_value(), None);
     }
 
@@ -351,20 +334,6 @@ mod tests {
     }
 
     #[test]
-    fn test_param_value_numeric_get_value() {
-        // Tests line 91: get_value() on Numeric param returns value as string
-        let param = OfferParam {
-            key: "price".to_string(),
-            name: "Price".to_string(),
-            value: Some(ParamValue::Numeric {
-                value: 123.45, label: Some("123.45 €".to_string())
-            }),
-        };
-
-        assert_eq!(param.get_value(), Some("123.45".to_string()));
-    }
-
-    #[test]
     fn test_param_value_other() {
         let param = OfferParam {
             key: "complex".to_string(),
@@ -372,7 +341,6 @@ mod tests {
             value: Some(ParamValue::Other(serde_json::json!({"nested": "data"}))),
         };
 
-        assert_eq!(param.get_value(), None);
         assert_eq!(param.get_numeric_value(), None);
     }
 
@@ -380,7 +348,6 @@ mod tests {
     fn test_param_value_none() {
         let param = OfferParam { key: "empty".to_string(), name: "Empty".to_string(), value: None };
 
-        assert_eq!(param.get_value(), None);
         assert_eq!(param.get_numeric_value(), None);
     }
 
