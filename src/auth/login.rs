@@ -207,17 +207,25 @@ pub async fn watch_for_token(ws_url: &str, timeout: Duration, poll: Duration) ->
     })
 }
 
+/// Chrome ignores a relative `--user-data-dir` and opens the user's everyday profile instead,
+/// where remote debugging is off; the default `--config config.toml` gives a relative one
+fn absolute_profile(profile_dir: &Path) -> Result<PathBuf> {
+    std::path::absolute(profile_dir)
+        .with_context(|| format!("Failed to resolve the browser profile {}", profile_dir.display()))
+}
+
 /// Opens the login window and returns the token once the user has signed in
 pub async fn capture_access_token(options: &LoginOptions) -> Result<Secret> {
-    std::fs::create_dir_all(&options.profile_dir).with_context(|| {
-        format!("Failed to create the browser profile {}", options.profile_dir.display())
+    let profile_dir = absolute_profile(&options.profile_dir)?;
+    std::fs::create_dir_all(&profile_dir).with_context(|| {
+        format!("Failed to create the browser profile {}", profile_dir.display())
     })?;
-    let port_file = options.profile_dir.join(ACTIVE_PORT_FILE);
+    let port_file = profile_dir.join(ACTIVE_PORT_FILE);
     // Left over from an earlier run; a missing file is the normal case
     let _ = std::fs::remove_file(&port_file);
 
     let mut child = tokio::process::Command::new(&options.browser)
-        .arg(format!("--user-data-dir={}", options.profile_dir.display()))
+        .arg(format!("--user-data-dir={}", profile_dir.display()))
         .args(["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check"])
         .arg(&options.login_url)
         .stdout(Stdio::null())
@@ -410,6 +418,13 @@ mod tests {
             .unwrap_err();
 
         assert!(err.to_string().contains("refused to list cookies"), "{err}");
+    }
+
+    #[test]
+    fn test_profile_path_is_made_absolute() {
+        let profile = absolute_profile(Path::new(PROFILE_DIR)).unwrap();
+        assert!(profile.is_absolute(), "{}", profile.display());
+        assert!(profile.ends_with(PROFILE_DIR));
     }
 
     #[tokio::test]
