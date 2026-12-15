@@ -176,8 +176,10 @@ impl Cdp {
         }
         self.ws.send(Message::Text(request.to_string().into())).await.context(WINDOW_CLOSED)?;
         loop {
-            let Some(Ok(message)) = self.ws.next().await else {
-                bail!(WINDOW_CLOSED);
+            let message = match self.ws.next().await {
+                Some(Ok(message)) => message,
+                Some(Err(error)) => return Err(anyhow::Error::new(error).context(WINDOW_CLOSED)),
+                None => bail!(WINDOW_CLOSED),
             };
             let text = match message {
                 Message::Text(text) => text,
