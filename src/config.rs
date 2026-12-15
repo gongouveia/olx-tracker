@@ -97,6 +97,15 @@ pub struct ApiConfig {
     pub user_agent: String,
     #[serde(default = "default_request_delay")]
     pub request_delay_ms: u64,
+    /// Retries after the first attempt for transient failures (0 disables retrying)
+    #[serde(default = "default_max_retries")]
+    pub max_retries: u32,
+    /// Backoff before the first retry; doubles on each further retry
+    #[serde(default = "default_retry_base_delay")]
+    pub retry_base_delay_ms: u64,
+    /// Upper bound for any single backoff, including a server's Retry-After
+    #[serde(default = "default_retry_max_delay")]
+    pub retry_max_delay_ms: u64,
 }
 
 impl Default for ApiConfig {
@@ -106,6 +115,9 @@ impl Default for ApiConfig {
             base_url: None,
             user_agent: default_user_agent(),
             request_delay_ms: default_request_delay(),
+            max_retries: default_max_retries(),
+            retry_base_delay_ms: default_retry_base_delay(),
+            retry_max_delay_ms: default_retry_max_delay(),
         }
     }
 }
@@ -122,6 +134,18 @@ fn default_user_agent() -> String {
 
 const fn default_request_delay() -> u64 {
     1000
+}
+
+const fn default_max_retries() -> u32 {
+    3
+}
+
+const fn default_retry_base_delay() -> u64 {
+    1000
+}
+
+const fn default_retry_max_delay() -> u64 {
+    30_000
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -224,6 +248,24 @@ mod tests {
         assert!(!config.proxy.enabled);
         assert_eq!(config.api.request_delay_ms, 1000);
         assert_eq!(config.api.country, OlxCountry::Pt);
+        assert_eq!(config.api.max_retries, 3);
+        assert_eq!(config.api.retry_base_delay_ms, 1000);
+        assert_eq!(config.api.retry_max_delay_ms, 30_000);
+    }
+
+    #[test]
+    fn test_parse_retry_config() {
+        let toml = r"
+            [api]
+            max_retries = 0
+            retry_base_delay_ms = 250
+            retry_max_delay_ms = 5000
+        ";
+
+        let config: Config = toml::from_str(toml).unwrap();
+        assert_eq!(config.api.max_retries, 0);
+        assert_eq!(config.api.retry_base_delay_ms, 250);
+        assert_eq!(config.api.retry_max_delay_ms, 5000);
     }
 
     #[test]

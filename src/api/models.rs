@@ -309,7 +309,7 @@ mod tests {
         };
 
         assert_eq!(offer.get_thumbnail(), None);
-        assert!(offer.get_all_thumbnails().is_empty());
+        assert_eq!(offer.get_all_thumbnails(), Vec::<String>::new());
     }
 
     #[test]

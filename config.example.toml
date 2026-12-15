@@ -18,6 +18,13 @@ user_agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36
 # Delay between requests in milliseconds (rate limiting)
 request_delay_ms = 1000
 
+# Retry transient failures (timeouts, connection errors, HTTP 408/429/5xx)
+# with exponential backoff and jitter. A server's Retry-After header is honoured,
+# capped at retry_max_delay_ms. Set max_retries = 0 to disable retrying.
+max_retries = 3
+retry_base_delay_ms = 1000
+retry_max_delay_ms = 30000
+
 [proxy]
 enabled = false
 # Proxy URL - supports http, https, socks5
