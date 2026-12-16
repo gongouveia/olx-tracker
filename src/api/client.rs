@@ -165,6 +165,10 @@ pub struct SearchParams {
     pub city_id: Option<i64>,
     pub radius_km: Option<i32>,
     pub category_id: Option<i64>,
+    /// Sent as `filter_float_price:from`
+    pub min_price: Option<f64>,
+    /// Sent as `filter_float_price:to`
+    pub max_price: Option<f64>,
     pub sort: SortOrder,
     pub offset: i32,
     pub limit: i32,
@@ -177,6 +181,8 @@ impl Default for SearchParams {
             city_id: None,
             radius_km: None,
             category_id: None,
+            min_price: None,
+            max_price: None,
             sort: SortOrder::default(),
             offset: 0,
             limit: 50,
@@ -347,6 +353,14 @@ impl OlxClient {
             url.push_str(&format!("&category_id={category}"));
         }
 
+        if let Some(min) = params.min_price {
+            url.push_str(&format!("&filter_float_price:from={min}"));
+        }
+
+        if let Some(max) = params.max_price {
+            url.push_str(&format!("&filter_float_price:to={max}"));
+        }
+
         debug!("Searching OLX: {}", url);
 
         let build_request = || {
@@ -390,15 +404,7 @@ impl OlxClient {
         let limit = params.limit.min(50);
 
         loop {
-            let search_params = SearchParams {
-                query: params.query.clone(),
-                city_id: params.city_id,
-                radius_km: params.radius_km,
-                category_id: params.category_id,
-                sort: params.sort,
-                offset,
-                limit,
-            };
+            let search_params = SearchParams { offset, limit, ..params.clone() };
 
             let response = self.search(&search_params).await?;
             let count = response.data.len();
@@ -454,7 +460,7 @@ mod tests {
         ApiConfig, AuthConfig, DatabaseConfig, DealConfig, NotificationConfig, OlxCountry,
         ProxyConfig,
     };
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn make_retry_client(server: &MockServer, max_retries: u32) -> OlxClient {
@@ -803,6 +809,84 @@ mod tests {
 
         let result = client.search(&params).await;
         assert!(result.is_ok());
+    }
+
+    async fn price_range_query(min_price: Option<f64>, max_price: Option<f64>) -> String {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [],
+                "metadata": {}
+            })))
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        let client = OlxClient::new(&config).unwrap();
+        let params = SearchParams { min_price, max_price, ..search_params() };
+        client.search(&params).await.unwrap();
+        let requests = mock_server.received_requests().await.unwrap();
+        requests[0].url.query().unwrap_or_default().to_string()
+    }
+
+    #[tokio::test]
+    async fn test_search_sends_price_range() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/offers"))
+            .and(query_param("filter_float_price:from", "300"))
+            .and(query_param("filter_float_price:to", "400.5"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [],
+                "metadata": {}
+            })))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        let client = OlxClient::new(&config).unwrap();
+        let params =
+            SearchParams { min_price: Some(300.0), max_price: Some(400.5), ..search_params() };
+        assert!(client.search(&params).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_search_sends_only_the_set_price_limit() {
+        let min_only = price_range_query(Some(300.0), None).await;
+        assert!(min_only.contains("filter_float_price:from=300"));
+        assert!(!min_only.contains("filter_float_price:to"));
+
+        let max_only = price_range_query(None, Some(400.0)).await;
+        assert!(max_only.contains("filter_float_price:to=400"));
+        assert!(!max_only.contains("filter_float_price:from"));
+    }
+
+    #[tokio::test]
+    async fn test_search_without_price_range_sends_no_price_params() {
+        let query = price_range_query(None, None).await;
+        assert!(!query.contains("filter_float_price:from"), "{query}");
+        assert!(!query.contains("filter_float_price:to"), "{query}");
+    }
+
+    #[tokio::test]
+    async fn test_search_all_keeps_price_range_on_every_page() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(query_param("filter_float_price:from", "100"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [{"id": 1, "title": "A", "url": "https://www.olx.pt/d/a", "params": []}],
+                "metadata": {}
+            })))
+            .expect(2)
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        let client = OlxClient::new(&config).unwrap();
+        let params = SearchParams { min_price: Some(100.0), ..search_params() };
+        let offers = client.search_all(&params, 2).await.unwrap();
+        assert_eq!(offers.len(), 2);
     }
 
     #[tokio::test]
