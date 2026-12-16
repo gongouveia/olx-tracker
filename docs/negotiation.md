@@ -56,7 +56,7 @@ blocked. If C is below that floor, don't send anything: tell the user the gap is
 
 ## Writing the message
 
-- **Portuguese of Portugal, informal.** Use the **tu** form (tens, fazias, aceitas), greet with
+- **Portuguese of Portugal, informal.** Use the **tu** form (tens, podes, aceitas), greet with
   "Olá!" or "Olá, boa tarde!", and sign off with nothing.
 - **Very short:** one or two sentences, **at most 160 characters**. No emojis, no "Prezado",
   no life story.
@@ -69,7 +69,7 @@ blocked. If C is below that floor, don't send anything: tell the user the gap is
 | Write (PT-PT) | Not (PT-BR) |
 |---|---|
 | Olá | Oi |
-| tu tens / fazias | você tem / faria |
+| tu tens / podes | você tem / pode |
 | estou a ver | estou vendo |
 | telemóvel | celular |
 | ir buscar | pegar |
