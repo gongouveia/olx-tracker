@@ -4,35 +4,93 @@ use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 
 use olx_tracker::auth::{CredentialStore, jwt};
+use olx_tracker::settings::SettingsStore;
 use olx_tracker::{Config, Secret};
 
 pub const ACCESS_TOKEN_KEY: &str = "olx.access_token";
+pub const MY_ADDRESS_KEY: &str = "olx.my_address";
+const KNOWN_KEYS: &str = "olx.access_token, olx.my_address";
+const MAX_ADDRESS_CHARS: usize = 100;
 
-pub fn cmd_set(
-    store: &CredentialStore,
-    config: &Config,
-    key: &str,
-    value: Option<String>,
-) -> Result<()> {
-    if key != ACCESS_TOKEN_KEY {
-        bail!("Unknown setting {key:?}. Settable: {ACCESS_TOKEN_KEY}");
-    }
-    // Without a value the token is read from stdin, which keeps it out of shell history
-    let raw = match value {
-        Some(value) => value,
-        None => read_line("Paste the OLX access token, then press Enter: ")?,
+/// Where `set` and `get` keep their values: secrets and plain settings live in separate files
+pub struct Stores {
+    pub credentials: CredentialStore,
+    pub settings: SettingsStore,
+}
+
+pub fn cmd_set(stores: &Stores, config: &Config, key: &str, value: Option<String>) -> Result<()> {
+    let message = match key {
+        ACCESS_TOKEN_KEY => {
+            // Without a value the token is read from stdin, which keeps it out of shell history
+            let raw = match value {
+                Some(value) => value,
+                None => read_line("Paste the OLX access token, then press Enter: ")?,
+            };
+            let token = parse_token(&raw)?;
+            save_token(&stores.credentials, config, &token, Utc::now())?
+        }
+        MY_ADDRESS_KEY => {
+            let raw = match value {
+                Some(value) => value,
+                None => read_line("Your town or area (empty to clear), then press Enter: ")?,
+            };
+            save_address(&stores.settings, &raw)?
+        }
+        _ => bail!("Unknown setting {key:?}. Settable: {KNOWN_KEYS}"),
     };
-    let token = parse_token(&raw)?;
-    println!("{}", save_token(store, config, &token, Utc::now())?);
+    println!("{message}");
     Ok(())
+}
+
+pub fn cmd_get(stores: &Stores, key: &str) -> Result<()> {
+    if let Some(value) = get_value(stores, key)? {
+        println!("{value}");
+    }
+    Ok(())
+}
+
+/// The stored value, or `None` when it is unset. Secrets are never returned.
+fn get_value(stores: &Stores, key: &str) -> Result<Option<String>> {
+    match key {
+        MY_ADDRESS_KEY => stores.settings.my_address(),
+        ACCESS_TOKEN_KEY => bail!(
+            "{ACCESS_TOKEN_KEY} is a secret and is never printed. \
+             Run `olx-tracker set {ACCESS_TOKEN_KEY}` to replace it"
+        ),
+        _ => bail!("Unknown setting {key:?}. Readable: {MY_ADDRESS_KEY}"),
+    }
 }
 
 fn read_line(prompt: &str) -> Result<String> {
     eprint!("{prompt}");
     std::io::stderr().flush()?;
     let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).context("Failed to read the token")?;
+    std::io::stdin().lock().read_line(&mut line).context("Failed to read the value")?;
     Ok(line)
+}
+
+/// Saves the address the negotiation templates offer to ship to; an empty value clears it
+fn save_address(store: &SettingsStore, raw: &str) -> Result<String> {
+    let address = raw.trim();
+    if address.is_empty() {
+        store.set_my_address(None)?;
+        return Ok(format!("Cleared {MY_ADDRESS_KEY}. Messages will not mention where you are."));
+    }
+    if address.chars().any(char::is_control) {
+        bail!("The address must be one line");
+    }
+    if address.chars().count() > MAX_ADDRESS_CHARS {
+        bail!(
+            "The address is longer than {MAX_ADDRESS_CHARS} characters: a town or area is enough"
+        );
+    }
+    store.set_my_address(Some(address))?;
+    Ok(format!(
+        "Saved {MY_ADDRESS_KEY} = {address:?} to {}.\n\
+         Sellers see it in shipping messages (\"portes incluídos para {address}\"): \
+         a town or area is enough, never your street or door number.",
+        store.path().display()
+    ))
 }
 
 /// Accepts the token as copied from the browser's developer tools, with or without a `Bearer ` prefix
@@ -85,6 +143,7 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use olx_tracker::auth::CREDENTIALS_FILE;
+    use olx_tracker::settings::SETTINGS_FILE;
 
     fn jwt_expiring(at: DateTime<Utc>) -> String {
         let payload = URL_SAFE_NO_PAD.encode(format!(r#"{{"exp":{}}}"#, at.timestamp()));
@@ -101,6 +160,15 @@ mod tests {
         (dir, store)
     }
 
+    fn temp_stores() -> (tempfile::TempDir, Stores) {
+        let dir = tempfile::tempdir().unwrap();
+        let stores = Stores {
+            credentials: CredentialStore::new(dir.path().join(CREDENTIALS_FILE)),
+            settings: SettingsStore::new(dir.path().join(SETTINGS_FILE)),
+        };
+        (dir, stores)
+    }
+
     #[test]
     fn test_parse_token_accepts_devtools_copies() {
         assert_eq!(parse_token("  abc.def.ghi\n").unwrap().expose(), "abc.def.ghi");
@@ -115,19 +183,83 @@ mod tests {
 
     #[test]
     fn test_set_rejects_unknown_key() {
-        let (_dir, store) = temp_store();
+        let (_dir, stores) = temp_stores();
         let err =
-            cmd_set(&store, &Config::minimal(), "olx.password", Some("x".into())).unwrap_err();
+            cmd_set(&stores, &Config::minimal(), "olx.password", Some("x".into())).unwrap_err();
         assert!(err.to_string().contains("Unknown setting"), "{err}");
-        assert!(!store.path().exists());
+        assert!(!stores.credentials.path().exists());
+        assert!(!stores.settings.path().exists());
     }
 
     #[test]
     fn test_set_saves_token() {
-        let (_dir, store) = temp_store();
-        cmd_set(&store, &Config::minimal(), ACCESS_TOKEN_KEY, Some("Bearer opaque".into()))
+        let (_dir, stores) = temp_stores();
+        cmd_set(&stores, &Config::minimal(), ACCESS_TOKEN_KEY, Some("Bearer opaque".into()))
             .unwrap();
-        assert_eq!(store.access_token().unwrap().unwrap().expose(), "opaque");
+        assert_eq!(stores.credentials.access_token().unwrap().unwrap().expose(), "opaque");
+        assert!(!stores.settings.path().exists());
+    }
+
+    #[test]
+    fn test_set_then_get_address() {
+        let (_dir, stores) = temp_stores();
+
+        cmd_set(&stores, &Config::minimal(), MY_ADDRESS_KEY, Some("  Lisboa  ".into())).unwrap();
+
+        assert_eq!(get_value(&stores, MY_ADDRESS_KEY).unwrap().as_deref(), Some("Lisboa"));
+        assert!(!stores.credentials.path().exists());
+    }
+
+    #[test]
+    fn test_empty_address_clears_it() {
+        let (_dir, stores) = temp_stores();
+        save_address(&stores.settings, "Porto").unwrap();
+
+        let message = save_address(&stores.settings, " \n").unwrap();
+
+        assert!(message.starts_with("Cleared"), "{message}");
+        assert_eq!(get_value(&stores, MY_ADDRESS_KEY).unwrap(), None);
+    }
+
+    #[test]
+    fn test_save_address_reports_what_sellers_see() {
+        let (_dir, stores) = temp_stores();
+        let message = save_address(&stores.settings, "Braga").unwrap();
+        assert!(message.contains("portes incluídos para Braga"), "{message}");
+    }
+
+    #[test]
+    fn test_save_address_rejects_bad_values() {
+        let (_dir, stores) = temp_stores();
+        let multiline = save_address(&stores.settings, "Rua X\nLisboa").unwrap_err();
+        let long = save_address(&stores.settings, &"a".repeat(MAX_ADDRESS_CHARS + 1)).unwrap_err();
+        assert!(multiline.to_string().contains("one line"), "{multiline}");
+        assert!(long.to_string().contains("town or area"), "{long}");
+        assert!(!stores.settings.path().exists());
+    }
+
+    #[test]
+    fn test_get_unset_address_is_none() {
+        let (_dir, stores) = temp_stores();
+        assert_eq!(get_value(&stores, MY_ADDRESS_KEY).unwrap(), None);
+    }
+
+    #[test]
+    fn test_get_never_prints_the_token() {
+        let (_dir, stores) = temp_stores();
+        stores.credentials.save_access_token(&Secret::new("opaque")).unwrap();
+
+        let err = get_value(&stores, ACCESS_TOKEN_KEY).unwrap_err();
+
+        assert!(err.to_string().contains("never printed"), "{err}");
+        assert!(!err.to_string().contains("opaque"), "{err}");
+    }
+
+    #[test]
+    fn test_get_rejects_unknown_key() {
+        let (_dir, stores) = temp_stores();
+        let err = get_value(&stores, "olx.password").unwrap_err();
+        assert!(err.to_string().contains("Unknown setting"), "{err}");
     }
 
     #[test]

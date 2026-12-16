@@ -8,6 +8,7 @@ use olx_tracker::Config;
 use olx_tracker::Database;
 use olx_tracker::auth::CredentialStore;
 use olx_tracker::server;
+use olx_tracker::settings::SettingsStore;
 
 mod commands;
 
@@ -208,13 +209,21 @@ enum Commands {
         format: String,
     },
 
-    /// Store a setting. Settable: `olx.access_token` (omit the value to paste it at a prompt)
+    /// Store a setting. Settable: `olx.access_token` (omit the value to paste it at a prompt),
+    /// `olx.my_address` (town or area for shipping messages; an empty value clears it)
     Set {
-        /// Setting name, e.g. `olx.access_token`
+        /// Setting name, e.g. `olx.access_token` or `olx.my_address`
         key: String,
 
         /// New value; leave out to be prompted, which keeps it out of shell history
         value: Option<String>,
+    },
+
+    /// Print a setting, or nothing when it is unset. Readable: `olx.my_address`.
+    /// Secrets such as `olx.access_token` are never printed.
+    Get {
+        /// Setting name, e.g. `olx.my_address`
+        key: String,
     },
 
     /// Open an OLX login window, sign in by hand, and store the token OLX issues
@@ -371,7 +380,10 @@ async fn main() -> Result<()> {
             .await?;
         }
         Commands::Set { key, value } => {
-            commands::cmd_set(&store, &config, &key, value)?;
+            commands::cmd_set(&stores(store, &cli.config), &config, &key, value)?;
+        }
+        Commands::Get { key } => {
+            commands::cmd_get(&stores(store, &cli.config), &key)?;
         }
         Commands::Login { browser, timeout } => {
             commands::cmd_login(&store, &config, browser, timeout).await?;
@@ -382,4 +394,8 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn stores(credentials: CredentialStore, config_path: &str) -> commands::Stores {
+    commands::Stores { credentials, settings: SettingsStore::beside(Path::new(config_path)) }
 }

@@ -226,6 +226,19 @@ token.
 Both `credentials.toml` and `.olx-browser-profile/` hold credentials and are gitignored: never
 commit or share them.
 
+### Your Address
+
+The negotiation messages that offer shipping can say where to send the item. Set it once:
+
+```bash
+olx-tracker set olx.my_address "Lisboa"   # an empty value clears it
+olx-tracker get olx.my_address            # prints it, or nothing when unset
+```
+
+Sellers read this, so a town or area is enough: never your street or door number. It is saved
+to `settings.toml` beside the config file, which is gitignored. `get` only reads plain settings;
+it refuses to print `olx.access_token`.
+
 ### Retries
 
 Requests to OLX that fail for transient reasons (timeouts, dropped connections,
