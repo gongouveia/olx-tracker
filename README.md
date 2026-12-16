@@ -226,6 +226,33 @@ token.
 Both `credentials.toml` and `.olx-browser-profile/` hold credentials and are gitignored: never
 commit or share them.
 
+### Your Address
+
+The negotiation messages that offer shipping can say where to send the item. Set it once:
+
+```bash
+olx-tracker set olx.my_address "Lisboa"   # an empty value clears it
+olx-tracker get olx.my_address            # prints it, or nothing when unset
+```
+
+Sellers read this, so a town or area is enough: never your street or door number. It is saved
+to `settings.toml` beside the config file, which is gitignored. `get` only reads plain settings;
+it refuses to print `olx.access_token`.
+
+### Google Chat Webhook
+
+Store the incoming-webhook URL of a Google Chat space (nothing sends to it yet; a later
+release wires it into notifications):
+
+```bash
+olx-tracker set olx.google_chat      # prompts, so the URL stays out of shell history
+olx-tracker set olx.google_chat ""   # clears it
+```
+
+The URL must be `https://chat.googleapis.com/v1/spaces/<SPACE>/messages?key=…&token=…`.
+Its `key` and `token` let anyone post to the space, so it is saved to `credentials.toml`
+like the OLX token, and `get` refuses to print it.
+
 ### Retries
 
 Requests to OLX that fail for transient reasons (timeouts, dropped connections,

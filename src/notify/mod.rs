@@ -1,7 +1,9 @@
 pub mod discord;
+pub mod google_chat;
 pub mod webhook;
 
 pub use discord::DiscordNotifier;
+pub use google_chat::GoogleChatWebhook;
 pub use webhook::WebhookNotifier;
 
 use anyhow::Result;

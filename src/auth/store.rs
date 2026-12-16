@@ -18,9 +18,10 @@ struct CredentialsFile {
     olx: Option<OlxCredentials>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct OlxCredentials {
     access_token: Option<Secret>,
+    google_chat: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -44,20 +45,49 @@ impl CredentialStore {
     }
 
     pub fn access_token(&self) -> Result<Option<Secret>> {
+        Ok(self.load()?.access_token)
+    }
+
+    pub fn save_access_token(&self, token: &Secret) -> Result<()> {
+        let mut olx = self.load()?;
+        olx.access_token = Some(token.clone());
+        self.write(&olx)
+    }
+
+    /// The Google Chat webhook URL; its `key` and `token` query parameters are the credential
+    pub fn google_chat(&self) -> Result<Option<Secret>> {
+        Ok(self.load()?.google_chat)
+    }
+
+    /// Saves the Google Chat webhook URL, or removes it when `url` is `None`
+    pub fn set_google_chat(&self, url: Option<&Secret>) -> Result<()> {
+        let mut olx = self.load()?;
+        olx.google_chat = url.cloned();
+        self.write(&olx)
+    }
+
+    fn load(&self) -> Result<OlxCredentials> {
         if !self.path.exists() {
-            return Ok(None);
+            return Ok(OlxCredentials::default());
         }
         let content = std::fs::read_to_string(&self.path)
             .with_context(|| format!("Failed to read {}", self.path.display()))?;
         // The parser's error quotes the offending line, which may hold the token: drop it
         let file: CredentialsFile = toml::from_str(&content)
             .map_err(|_| anyhow::anyhow!("{} is not valid TOML", self.path.display()))?;
-        Ok(file.olx.and_then(|olx| olx.access_token))
+        Ok(file.olx.unwrap_or_default())
     }
 
-    pub fn save_access_token(&self, token: &Secret) -> Result<()> {
-        let value = toml::Value::String(token.expose().to_owned());
-        let content = format!("{HEADER}[olx]\naccess_token = {value}\n");
+    fn write(&self, olx: &OlxCredentials) -> Result<()> {
+        let mut content = format!("{HEADER}[olx]\n");
+        for (name, value) in
+            [("access_token", &olx.access_token), ("google_chat", &olx.google_chat)]
+        {
+            if let Some(value) = value {
+                let quoted = toml::Value::String(value.expose().to_owned());
+                content.push_str(&format!("{name} = {quoted}\n"));
+            }
+        }
         let mut file = owner_only_file(&self.path)
             .with_context(|| format!("Failed to write {}", self.path.display()))?;
         file.write_all(content.as_bytes())
@@ -104,6 +134,21 @@ mod tests {
         store.save_access_token(&Secret::new("eyJ.second.token")).unwrap();
 
         assert_eq!(store.access_token().unwrap().unwrap().expose(), "eyJ.second.token");
+    }
+
+    #[test]
+    fn test_google_chat_and_token_are_kept_side_by_side() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CredentialStore::new(dir.path().join(CREDENTIALS_FILE));
+
+        store.save_access_token(&Secret::new("tok")).unwrap();
+        store.set_google_chat(Some(&Secret::new("https://chat/x"))).unwrap();
+        store.save_access_token(&Secret::new("tok2")).unwrap();
+
+        assert_eq!(store.google_chat().unwrap().unwrap().expose(), "https://chat/x");
+        store.set_google_chat(None).unwrap();
+        assert!(store.google_chat().unwrap().is_none());
+        assert_eq!(store.access_token().unwrap().unwrap().expose(), "tok2");
     }
 
     #[test]

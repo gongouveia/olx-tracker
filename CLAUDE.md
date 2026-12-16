@@ -21,6 +21,7 @@ src/
 ├── lib.rs           # Library exports
 ├── config.rs        # TOML config parsing
 ├── secret.rs        # Secret: credential type that never prints its value
+├── settings.rs      # settings.toml: personal, non-secret settings (olx.my_address)
 ├── auth/            # OLX access token
 │   ├── jwt.rs       # Expiry and issuer claims
 │   ├── store.rs     # credentials.toml
@@ -34,7 +35,7 @@ src/
 │   ├── stats.rs     # Show stats command
 │   ├── remove.rs    # Remove search command
 │   ├── toggle.rs    # Toggle search command
-│   ├── set.rs       # set olx.access_token
+│   ├── set.rs       # set / get olx.access_token, olx.my_address
 │   ├── login.rs     # login (browser sign-in)
 │   └── search.rs    # Quick search command
 ├── db/              # SQLite database layer

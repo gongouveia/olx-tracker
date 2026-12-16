@@ -151,10 +151,45 @@ fn classify(outcome: &reqwest::Result<Response>) -> Attempt {
     }
 }
 
+/// Names the failure without the request URL, which may carry a credential
 fn describe(outcome: &reqwest::Result<Response>) -> String {
     match outcome {
         Ok(response) => format!("HTTP {}", response.status()),
-        Err(err) => err.to_string(),
+        Err(err) if err.is_timeout() => "timed out".to_owned(),
+        Err(err) if err.is_connect() => "connection failed".to_owned(),
+        Err(_) => "request failed".to_owned(),
+    }
+}
+
+/// Sends a request, retrying timeouts, connection errors and transient HTTP statuses.
+///
+/// Returns the last outcome once retries run out, so callers report it as before.
+/// `service` names the target in the retry warnings, which never include the URL.
+pub async fn send_with_retry<F>(
+    policy: &RetryPolicy,
+    service: &str,
+    build: F,
+) -> reqwest::Result<Response>
+where
+    F: Fn() -> RequestBuilder,
+{
+    let mut retry = 0;
+    loop {
+        let outcome = build().send().await;
+        let Attempt::Retry { retry_after } = classify(&outcome) else {
+            return outcome;
+        };
+        if retry >= policy.max_retries {
+            return outcome;
+        }
+        retry += 1;
+        let delay = policy.delay_for(retry, retry_after, fastrand::f64());
+        warn!(
+            "{service} request failed ({}); retry {retry}/{} in {delay:?}",
+            describe(&outcome),
+            policy.max_retries,
+        );
+        tokio::time::sleep(delay).await;
     }
 }
 
@@ -302,32 +337,11 @@ impl OlxClient {
         })
     }
 
-    /// Sends a request, retrying timeouts, connection errors and transient HTTP statuses.
-    /// Returns the last outcome once retries run out, so callers report it as before.
     async fn send_with_retry<F>(&self, build: F) -> reqwest::Result<Response>
     where
         F: Fn() -> RequestBuilder,
     {
-        let mut retry = 0;
-        loop {
-            let outcome = build().send().await;
-            let Attempt::Retry { retry_after } = classify(&outcome) else {
-                return outcome;
-            };
-            if retry >= self.retry.max_retries {
-                return outcome;
-            }
-            retry += 1;
-            let delay = self.retry.delay_for(retry, retry_after, fastrand::f64());
-            warn!(
-                "OLX request failed ({}); retry {}/{} in {:?}",
-                describe(&outcome),
-                retry,
-                self.retry.max_retries,
-                delay
-            );
-            tokio::time::sleep(delay).await;
-        }
+        send_with_retry(&self.retry, "OLX", build).await
     }
 
     /// Lookup city ID from city name using autocomplete API
