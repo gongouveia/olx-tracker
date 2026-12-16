@@ -179,6 +179,81 @@ async fn test_chat_price_step_refuses_a_bad_price_and_keeps_the_step() {
     assert!(html.contains("name=\"price_max\""), "{html}");
 }
 
+const ANSWERS: [(&str, &str); 6] = [
+    ("product", "Xiaomi TV A2 55"),
+    ("price_min", "150"),
+    ("price_max", "300"),
+    ("place", "Coimbra"),
+    ("intent", "discount"),
+    ("ceiling", "250"),
+];
+
+fn answers_with(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+    let mut fields = ANSWERS.to_vec();
+    fields.extend_from_slice(extra);
+    fields
+}
+
+#[tokio::test]
+async fn test_price_step_has_number_inputs_and_range_replies() {
+    let harness = Harness::new(None);
+
+    let page = body_text(
+        harness.post("/chat", &[("step", "product"), ("product", "Xiaomi TV A2 55")]).await,
+    )
+    .await;
+
+    assert!(page.contains(r#"type="number" name="price_min""#), "{page}");
+    assert!(page.contains(r#"type="number" name="price_max""#), "{page}");
+    assert!(page.contains(">100€ to 250€</button>"), "{page}");
+}
+
+#[tokio::test]
+async fn test_place_step_offers_the_saved_town_and_anywhere() {
+    let harness = Harness::new(None);
+    std::fs::write(harness.path(SETTINGS_FILE), "[olx]\nmy_address = \"Coimbra\"\n").unwrap();
+
+    let page = body_text(
+        harness.post("/chat", &[("step", "price"), ("product", "Xiaomi TV A2 55")]).await,
+    )
+    .await;
+
+    assert!(page.contains(">Coimbra</button>"), "{page}");
+    assert!(page.contains(">Anywhere</button>"), "{page}");
+}
+
+#[tokio::test]
+async fn test_edit_reopens_a_step_with_its_answer_and_keeps_the_others() {
+    let harness = Harness::new(None);
+
+    let page = body_text(harness.post("/chat", &answers_with(&[("goto", "price")])).await).await;
+
+    assert!(page.contains(r#"type="number" name="price_min" value="150""#), "{page}");
+    assert!(page.contains(r#"name="editing" value="1""#), "{page}");
+    assert!(page.contains(r#"name="place" value="Coimbra""#), "{page}");
+}
+
+#[tokio::test]
+async fn test_changing_an_answer_goes_straight_back_to_the_summary() {
+    let harness = Harness::new(None);
+
+    let page = body_text(
+        harness.post("/chat", &answers_with(&[("step", "price"), ("editing", "1")])).await,
+    )
+    .await;
+
+    assert!(page.contains("Campaign summary"), "{page}");
+}
+
+#[tokio::test]
+async fn test_edit_cannot_jump_to_the_summary() {
+    let harness = Harness::new(None);
+
+    let response = harness.post("/chat", &answers_with(&[("goto", "summary")])).await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
 #[tokio::test]
 async fn test_chat_rejects_an_unknown_step() {
     let harness = Harness::new(None);

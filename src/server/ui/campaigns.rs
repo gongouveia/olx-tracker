@@ -17,8 +17,8 @@ use crate::server::daemon::run_searches_blocking;
 
 use super::forms::{ChatForm, OpportunityQuery, SavedQuery};
 use super::views::{
-    self, CampaignPage, ChatFragment, DraftFragment, HomePage, NoteFragment, OpportunitiesFragment,
-    OpportunitiesView,
+    self, CampaignPage, ChatContext, ChatFragment, DraftFragment, HomePage, NoteFragment,
+    OpportunitiesFragment, OpportunitiesView,
 };
 use super::{UiError, current_hour, open_db, redirect, render};
 
@@ -34,30 +34,60 @@ const CAMPAIGN_CHANGE_NOT_ALLOWED: &str = "This campaign cannot change to that s
 pub async fn home(State(state): State<AppState>) -> Result<Html<String>, UiError> {
     let db = open_db(&state)?;
     let nav = views::nav(&db, &state)?;
-    let chat = views::chat(Step::Product, &wizard::Fields::default(), None, None);
+    let town = saved_town(&state);
+    let context = ChatContext { town: town.as_deref(), editing: false };
+    let chat = views::chat(Step::Product, &wizard::Fields::default(), None, None, context);
     render(&HomePage { nav, chat })
+}
+
+/// The home town from the settings, offered as a one-tap answer to "Which town or area?"
+fn saved_town(state: &AppState) -> Option<String> {
+    match Preferences::load(&super::settings::settings_store(state)) {
+        Ok(prefs) => prefs.town,
+        Err(err) => {
+            tracing::warn!("Could not read the settings for the chat: {err:?}");
+            None
+        }
+    }
 }
 
 pub async fn chat_step(
     State(state): State<AppState>,
     Form(form): Form<ChatForm>,
 ) -> Result<Html<String>, UiError> {
-    let step = Step::parse(&form.step).ok_or_else(|| UiError::bad_request("Unknown chat step."))?;
     let fields = form.fields();
-    if let Err(message) = wizard::check_step(step, &fields) {
-        return render(&ChatFragment { chat: views::chat(step, &fields, Some(message), None) });
+    let town = saved_town(&state);
+    if !form.goto.is_empty() {
+        let step = Step::parse(&form.goto)
+            .filter(|step| *step != Step::Summary)
+            .ok_or_else(|| UiError::bad_request("Unknown chat step."))?;
+        let context = ChatContext { town: town.as_deref(), editing: true };
+        return render(&ChatFragment { chat: views::chat(step, &fields, None, None, context) });
     }
-    if step.next() != Step::Summary {
-        return render(&ChatFragment { chat: views::chat(step.next(), &fields, None, None) });
+    let step = Step::parse(&form.step).ok_or_else(|| UiError::bad_request("Unknown chat step."))?;
+    let editing = !form.editing.is_empty();
+    let context = ChatContext { town: town.as_deref(), editing };
+    if let Err(message) = wizard::check_step(step, &fields) {
+        return render(&ChatFragment {
+            chat: views::chat(step, &fields, Some(message), None, context),
+        });
+    }
+    let finished = step.next() == Step::Summary || (editing && wizard::check(&fields).is_ok());
+    if !finished {
+        return render(&ChatFragment {
+            chat: views::chat(step.next(), &fields, None, None, context),
+        });
     }
     match wizard::check(&fields) {
-        Err(message) => {
-            render(&ChatFragment { chat: views::chat(Step::Ceiling, &fields, Some(message), None) })
-        }
+        Err(message) => render(&ChatFragment {
+            chat: views::chat(Step::Ceiling, &fields, Some(message), None, context),
+        }),
         Ok(answers) => {
             let count = live_count_text(&state, &answers).await;
             let summary = views::summary(&answers, &count);
-            render(&ChatFragment { chat: views::chat(Step::Summary, &fields, None, Some(summary)) })
+            render(&ChatFragment {
+                chat: views::chat(Step::Summary, &fields, None, Some(summary), context),
+            })
         }
     }
 }
@@ -71,7 +101,9 @@ pub async fn create(
     let answers = match wizard::check(&fields) {
         Ok(answers) => answers,
         Err(message) => {
-            let chat = views::chat(Step::Ceiling, &fields, Some(message), None);
+            let town = saved_town(&state);
+            let context = ChatContext { town: town.as_deref(), editing: false };
+            let chat = views::chat(Step::Ceiling, &fields, Some(message), None, context);
             return Ok(render(&ChatFragment { chat })?.into_response());
         }
     };

@@ -8,6 +8,10 @@ use crate::preferences::PreferenceFields;
 #[serde(default)]
 pub struct ChatForm {
     pub step: String,
+    /// Reopens this step's question (an answer's Edit button), keeping every answer
+    pub goto: String,
+    /// Set while changing an earlier answer: once every answer is valid, go to the summary
+    pub editing: String,
     pub action: String,
     pub product: String,
     pub price_min: String,

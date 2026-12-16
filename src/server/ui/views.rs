@@ -17,16 +17,31 @@ const PREVIEW_DRAFT_ID: &str = "preview";
 const SUMMARY_QUESTION: &str = "Here is the campaign. Launch it now, or save it as a draft.";
 const PRODUCT_QUESTION: &str = "Which product model are you looking for?";
 const PRODUCT_HINT: &str = "For example: Xiaomi TV A2 55";
-const PRICE_QUESTION: &str = "What price range? Leave both blank for no limit.";
-const PRICE_HINT: &str = "In euros. Both are optional.";
-const PLACE_QUESTION: &str = "Which town or area? Leave blank for anywhere.";
+const PRICE_QUESTION: &str = "What price range are you looking at?";
+const PRICE_HINT: &str = "Pick a range, or type your own. Both ends are optional.";
+const PLACE_QUESTION: &str = "Which town or area?";
 const PLACE_HINT: &str = "A town or area, never a street address.";
 const INTENT_QUESTION: &str =
     "Do you want a discount (you can wait) or a deal (settle fast at a price you would pay now)?";
 const INTENT_HINT: &str = "Pick one. You can change the campaign later.";
 const CEILING_DISCOUNT_QUESTION: &str = "What is the most you would pay? Optional for a discount.";
 const CEILING_DEAL_QUESTION: &str = "What is the most you would pay? A deal needs it.";
-const CEILING_HINT: &str = "In euros. Your offers never go above this.";
+const CEILING_HINT: &str = "Your offers never go above this.";
+const ANY_PRICE: &str = "Any price";
+const ANYWHERE: &str = "Anywhere";
+const NO_CEILING: &str = "No ceiling";
+const STEP_COUNT: usize = 5;
+const REVIEW_PROGRESS: &str = "Review and launch";
+const PRICE_PRESETS: [(Option<f64>, Option<f64>); 4] = [
+    (None, Some(100.0)),
+    (Some(100.0), Some(250.0)),
+    (Some(250.0), Some(500.0)),
+    (Some(500.0), Some(1000.0)),
+];
+const EDITING_PARAM: &str = "editing";
+const GOTO_PARAM: &str = "goto";
+const STEP_PARAM: &str = "step";
+const FLAG_ON: &str = "1";
 const MIN_AVERAGE_NOTE: &str = "No average yet: it needs at least 5 listings from this search.";
 const EMPTY_LIST: &str = "No opportunities yet. Use Check now to look on OLX again.";
 const NOTHING_LEFT: &str = "Nothing matches these filters.";
@@ -127,18 +142,37 @@ pub struct NavItem {
     pub meta: String,
 }
 
+/// One form field a chat button submits
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Param {
+    pub name: &'static str,
+    pub value: String,
+}
+
+/// A one-tap answer: submitting it is the same as typing those values and pressing Send
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickReply {
+    pub label: String,
+    pub params: Vec<Param>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Turn {
     pub bot: bool,
     pub text: String,
+    /// For an answer: the fields that reopen its question, keeping every other answer
+    pub edit: Vec<Param>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatView {
     pub step: &'static str,
     pub hint: &'static str,
+    pub progress: String,
+    pub editing: bool,
     pub error: Option<String>,
     pub transcript: Vec<Turn>,
+    pub replies: Vec<QuickReply>,
     pub fields: Fields,
     pub summary: Option<SummaryView>,
 }
@@ -294,19 +328,135 @@ fn nav_item(campaign: &Campaign) -> NavItem {
     }
 }
 
+/// Where the chat is and what it can offer: `town` is the saved home town, offered as an answer
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ChatContext<'a> {
+    pub town: Option<&'a str>,
+    pub editing: bool,
+}
+
 pub fn chat(
     step: Step,
     fields: &Fields,
     error: Option<String>,
     summary: Option<SummaryView>,
+    context: ChatContext<'_>,
 ) -> ChatView {
     ChatView {
         step: step.key(),
         hint: hint(step),
+        progress: progress(step),
+        editing: context.editing,
         error,
         transcript: transcript(step, fields),
+        replies: quick_replies(step, fields, context),
         fields: fields.clone(),
         summary,
+    }
+}
+
+fn progress(step: Step) -> String {
+    let index = Step::ALL.iter().position(|candidate| *candidate == step).unwrap_or(0);
+    if step == Step::Summary {
+        REVIEW_PROGRESS.to_string()
+    } else {
+        format!("Step {} of {STEP_COUNT}", index + 1)
+    }
+}
+
+fn field_params(fields: &Fields) -> Vec<Param> {
+    vec![
+        Param { name: "product", value: fields.product.clone() },
+        Param { name: "price_min", value: fields.price_min.clone() },
+        Param { name: "price_max", value: fields.price_max.clone() },
+        Param { name: "place", value: fields.place.clone() },
+        Param { name: "intent", value: fields.intent.clone() },
+        Param { name: "ceiling", value: fields.ceiling.clone() },
+    ]
+}
+
+/// Every answer, with `overrides` applied, submitted as the answer to `step`
+fn answer_params(
+    step: Step,
+    fields: &Fields,
+    overrides: &[(&'static str, String)],
+    editing: bool,
+) -> Vec<Param> {
+    let mut params: Vec<Param> = field_params(fields)
+        .into_iter()
+        .map(|param| {
+            let value = overrides
+                .iter()
+                .find(|(name, _)| *name == param.name)
+                .map_or(param.value, |(_, value)| value.clone());
+            Param { name: param.name, value }
+        })
+        .collect();
+    params.push(Param { name: STEP_PARAM, value: step.key().to_string() });
+    if editing {
+        params.push(Param { name: EDITING_PARAM, value: FLAG_ON.to_string() });
+    }
+    params
+}
+
+fn euros_value(value: Option<f64>) -> String {
+    value.map(|value| format!("{value:.0}")).unwrap_or_default()
+}
+
+fn quick_replies(step: Step, fields: &Fields, context: ChatContext<'_>) -> Vec<QuickReply> {
+    let reply = |label: String, overrides: &[(&'static str, String)]| QuickReply {
+        label,
+        params: answer_params(step, fields, overrides, context.editing),
+    };
+    match step {
+        Step::Price => {
+            let mut replies = vec![reply(
+                ANY_PRICE.to_string(),
+                &[("price_min", String::new()), ("price_max", String::new())],
+            )];
+            replies.extend(PRICE_PRESETS.into_iter().map(|(min, max)| {
+                reply(
+                    price_range_text(min, max),
+                    &[("price_min", euros_value(min)), ("price_max", euros_value(max))],
+                )
+            }));
+            replies
+        }
+        Step::Place => {
+            let mut replies = Vec::new();
+            if let Some(town) = context.town.map(str::trim).filter(|town| !town.is_empty()) {
+                replies.push(reply(town.to_string(), &[("place", town.to_string())]));
+            }
+            replies.push(reply(ANYWHERE.to_string(), &[("place", String::new())]));
+            replies
+        }
+        Step::Intent => [Intent::Discount, Intent::Deal]
+            .into_iter()
+            .map(|intent| {
+                reply(intent_choice(intent).to_string(), &[("intent", intent.as_str().to_string())])
+            })
+            .collect(),
+        Step::Ceiling => {
+            let mut replies = Vec::new();
+            if let Some(max) = parse_or_none(&fields.price_max) {
+                replies.push(reply(
+                    format!("{} (top of the range)", money(max)),
+                    &[("ceiling", euros_value(Some(max)))],
+                ));
+            }
+            if fields.intent != Intent::Deal.as_str() {
+                replies.push(reply(NO_CEILING.to_string(), &[("ceiling", String::new())]));
+            }
+            replies
+        }
+        Step::Product | Step::Summary => Vec::new(),
+    }
+}
+
+const fn intent_choice(intent: Intent) -> &'static str {
+    match intent {
+        Intent::Discount => "Discount: I can wait",
+        Intent::Deal => "Deal: settle fast",
     }
 }
 
@@ -314,7 +464,7 @@ pub fn summary(answers: &Answers, count: &str) -> SummaryView {
     SummaryView {
         product: answers.product.clone(),
         price: price_range_text(answers.min_price, answers.max_price),
-        place: answers.place.clone().unwrap_or_else(|| "Anywhere".to_string()),
+        place: answers.place.clone().unwrap_or_else(|| ANYWHERE.to_string()),
         intent: answers.intent.label(),
         ceiling: ceiling_text(answers.ceiling),
         count: count.to_string(),
@@ -348,10 +498,12 @@ fn transcript(step: Step, fields: &Fields) -> Vec<Turn> {
     let current = Step::ALL.iter().position(|candidate| *candidate == step).unwrap_or(0);
     let mut turns = Vec::new();
     for done in Step::ALL.into_iter().take(current) {
-        turns.push(Turn { bot: true, text: question(done, fields).to_string() });
-        turns.push(Turn { bot: false, text: answer_text(done, fields) });
+        turns.push(Turn { bot: true, text: question(done, fields).to_string(), edit: Vec::new() });
+        let mut edit = field_params(fields);
+        edit.push(Param { name: GOTO_PARAM, value: done.key().to_string() });
+        turns.push(Turn { bot: false, text: answer_text(done, fields), edit });
     }
-    turns.push(Turn { bot: true, text: question(step, fields).to_string() });
+    turns.push(Turn { bot: true, text: question(step, fields).to_string(), edit: Vec::new() });
     turns
 }
 
@@ -365,7 +517,7 @@ fn answer_text(step: Step, fields: &Fields) -> String {
         }
         Step::Place => {
             let place = fields.place.trim();
-            if place.is_empty() { "Anywhere".to_string() } else { place.to_string() }
+            if place.is_empty() { ANYWHERE.to_string() } else { place.to_string() }
         }
         Step::Intent => Intent::parse(&fields.intent).map_or("", Intent::label).to_string(),
         Step::Ceiling => ceiling_text(parse_or_none(&fields.ceiling)),
@@ -379,7 +531,7 @@ fn parse_or_none(raw: &str) -> Option<f64> {
 
 fn price_range_text(min: Option<f64>, max: Option<f64>) -> String {
     match (min, max) {
-        (None, None) => "No limit".to_string(),
+        (None, None) => ANY_PRICE.to_string(),
         (None, Some(max)) => format!("Up to {}", money(max)),
         (Some(min), None) => format!("From {}", money(min)),
         (Some(min), Some(max)) => format!("{} to {}", money(min), money(max)),
@@ -387,7 +539,7 @@ fn price_range_text(min: Option<f64>, max: Option<f64>) -> String {
 }
 
 fn ceiling_text(ceiling: Option<f64>) -> String {
-    ceiling.map_or_else(|| "No ceiling".to_string(), money)
+    ceiling.map_or_else(|| NO_CEILING.to_string(), money)
 }
 
 pub fn money(value: f64) -> String {
