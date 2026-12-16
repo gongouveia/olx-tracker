@@ -162,6 +162,15 @@ Bare `novo` is not matched (`como novo` means used in good condition), and a phr
 `não`/`not` is ignored. Flags appear as a column in table output, as `"flags": ["urgent", "new"]`
 in JSON, and in the details and summary table of Markdown output.
 
+### Price vs Average
+
+Search results show the average price of the listings shown and, for each listing, how far its
+price is from that average: `+12%`, `-8%`, `0%`, or `-` when it has no price. Listings priced at
+0 (swaps, giveaways) are left out of the average. Table output adds a `vs avg` column, JSON adds
+`avg_price` and a per-item `price_vs_avg_pct`, and Markdown shows both. The average is most
+useful when results are similar items: narrow the query or set `--min-price`/`--max-price`
+rather than mixing accessories and consoles.
+
 ### Clickable IDs
 
 In table output (`search`, `deals`), each listing ID is a terminal hyperlink: Ctrl/Cmd-click it

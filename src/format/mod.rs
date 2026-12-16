@@ -44,10 +44,12 @@ pub struct SearchResultItem {
     pub images: Vec<String>,
     pub created_at: Option<String>,
     pub flags: Vec<ListingFlag>,
+    /// Signed % difference from the results' average price, one decimal (e.g. -12.5)
+    pub price_vs_avg_pct: Option<f64>,
 }
 
-impl From<&OfferData> for SearchResultItem {
-    fn from(offer: &OfferData) -> Self {
+impl SearchResultItem {
+    fn new(offer: &OfferData, average: Option<f64>) -> Self {
         Self {
             id: offer.id,
             title: offer.title.clone(),
@@ -61,7 +63,38 @@ impl From<&OfferData> for SearchResultItem {
             images: offer.get_all_thumbnails(),
             created_at: offer.created_time.clone(),
             flags: offer.flags(),
+            price_vs_avg_pct: price_vs_average(offer.get_price(), average)
+                .map(|pct| (pct * 10.0).round() / 10.0),
         }
+    }
+}
+
+/// Mean of the listed prices above zero. Listings at 0 (swaps, giveaways) would drag it down.
+pub fn average_price(offers: &[OfferData]) -> Option<f64> {
+    let (sum, count) = offers
+        .iter()
+        .filter_map(OfferData::get_price)
+        .filter(|p| *p > 0.0)
+        .fold((0.0, 0.0), |(sum, count), price| (sum + price, count + 1.0));
+    (count > 0.0).then(|| sum / count)
+}
+
+/// Signed percentage difference between `price` and `average`, e.g. -12.5 for 12.5% below
+pub fn price_vs_average(price: Option<f64>, average: Option<f64>) -> Option<f64> {
+    match (price, average) {
+        (Some(price), Some(average)) if price > 0.0 && average > 0.0 => {
+            Some((price - average) / average * 100.0)
+        }
+        _ => None,
+    }
+}
+
+/// Whole-percent label with an explicit sign: "+12%", "-8%", "0%", or "-" without a price
+fn variation_label(pct: Option<f64>) -> String {
+    match pct.map(f64::round) {
+        None => "-".to_string(),
+        Some(0.0) => "0%".to_string(),
+        Some(rounded) => format!("{rounded:+}%"),
     }
 }
 
@@ -78,6 +111,8 @@ pub struct SearchResult {
     pub query: String,
     pub sort: String,
     pub total: usize,
+    /// Mean of the listed prices above zero
+    pub avg_price: Option<f64>,
     pub filters: SearchFilters,
     pub items: Vec<SearchResultItem>,
 }
@@ -143,21 +178,27 @@ fn format_table(
     };
 
     out.push_str(&format!(
-        "Found {} result(s) for '{}' (sorted by {}{}):\n\n",
+        "Found {} result(s) for '{}' (sorted by {}{}):\n",
         offers.len(),
         query,
         sort,
         filter_info
     ));
+    let average = average_price(offers);
+    if let Some(avg) = average {
+        out.push_str(&format!("Average price: {avg:.2} €\n"));
+    }
+    out.push('\n');
 
     out.push_str(&format!(
-        "{:<10} {:<45} {:<12} {:<20} {}\n",
-        "ID", "Title", "Price", "Location", "Flags"
+        "{:<10} {:<45} {:<12} {:<8} {:<20} {}\n",
+        "ID", "Title", "Price", "vs avg", "Location", "Flags"
     ));
-    out.push_str(&format!("{}\n", "-".repeat(101)));
+    out.push_str(&format!("{}\n", "-".repeat(110)));
 
     for offer in offers {
         let price = offer.get_price().map_or_else(|| "-".to_string(), |p| format!("{p:.2} €"));
+        let variation = variation_label(price_vs_average(offer.get_price(), average));
         let city = offer.get_city().unwrap_or_else(|| "-".to_string());
         let region = offer.get_region();
         let location = match region {
@@ -166,10 +207,11 @@ fn format_table(
         };
 
         out.push_str(&format!(
-            "{} {:<45} {:<12} {:<20} {}\n",
+            "{} {:<45} {:<12} {:<8} {:<20} {}\n",
             link_cell(&offer.id.to_string(), &offer.url, 10, hyperlinks),
             truncate(&offer.title, 43),
             price,
+            variation,
             truncate(&location, 18),
             flag_labels(&offer.flags(), " ", "")
         ));
@@ -192,12 +234,14 @@ fn format_json(
     city: Option<String>,
     radius: Option<i32>,
 ) -> String {
+    let average = average_price(offers);
     let result = SearchResult {
         query: query.to_string(),
         sort: sort.to_string(),
         total: offers.len(),
+        avg_price: average.map(|avg| (avg * 100.0).round() / 100.0),
         filters: SearchFilters { min_price, max_price, city, radius_km: radius },
-        items: offers.iter().map(SearchResultItem::from).collect(),
+        items: offers.iter().map(|offer| SearchResultItem::new(offer, average)).collect(),
     };
 
     serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".to_string())
@@ -228,6 +272,11 @@ fn format_markdown(
         out.push_str(&format!("**Price filter:** {filter}\n"));
     }
 
+    let average = average_price(offers);
+    if let Some(avg) = average {
+        out.push_str(&format!("**Average price:** {avg:.2}€\n"));
+    }
+
     out.push_str("\n---\n\n");
 
     // Listings
@@ -250,7 +299,13 @@ fn format_markdown(
             out.push_str(&format!("![{}]({})\n\n", offer.title, image_url));
         }
 
-        out.push_str(&format!("- **Price:** {price}\n"));
+        match price_vs_average(offer.get_price(), average) {
+            Some(pct) => out.push_str(&format!(
+                "- **Price:** {price} ({} vs average)\n",
+                variation_label(Some(pct))
+            )),
+            None => out.push_str(&format!("- **Price:** {price}\n")),
+        }
         let flags = offer.flags();
         if !flags.is_empty() {
             out.push_str(&format!("- **Flags:** {}\n", flag_labels(&flags, ", ", "")));
@@ -268,8 +323,8 @@ fn format_markdown(
 
     // Summary table for quick reference
     out.push_str("---\n\n## Quick Reference\n\n");
-    out.push_str("| # | Title | Price | Location | Flags |\n");
-    out.push_str("|---|-------|-------|----------|-------|\n");
+    out.push_str("| # | Title | Price | vs avg | Location | Flags |\n");
+    out.push_str("|---|-------|-------|--------|----------|-------|\n");
 
     for (i, offer) in offers.iter().enumerate() {
         let price = offer.get_price().map_or_else(|| "-".to_string(), |p| format!("{p:.0}€"));
@@ -277,8 +332,17 @@ fn format_markdown(
         let title = truncate(&offer.title, 40);
 
         let flags = flag_labels(&offer.flags(), " ", "-");
+        let variation = variation_label(price_vs_average(offer.get_price(), average));
 
-        out.push_str(&format!("| {} | {} | {} | {} | {} |\n", i + 1, title, price, city, flags));
+        out.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} |\n",
+            i + 1,
+            title,
+            price,
+            variation,
+            city,
+            flags
+        ));
     }
 
     out
@@ -580,8 +644,9 @@ mod tests {
     #[test]
     fn test_search_result_item_from_offer() {
         let offer = create_test_offer(1, "Test", Some(123.45), Some("Lisbon"));
-        let item = SearchResultItem::from(&offer);
+        let item = SearchResultItem::new(&offer, Some(100.0));
 
+        assert_eq!(item.price_vs_avg_pct, Some(23.5));
         assert_eq!(item.id, 1);
         assert_eq!(item.title, "Test");
         assert_eq!(item.price, Some(123.45));
@@ -700,8 +765,8 @@ mod tests {
         let output = format_markdown("ps5", "newest", &flagged_offers(), None, None);
 
         assert_eq!(output.matches("- **Flags:** URGENT, NEW").count(), 1);
-        assert!(output.contains("| 1 | PS5 URGENTE | 350€ | Porto | URGENT NEW |"));
-        assert!(output.contains("| 2 | PS5 usada | 300€ | Lisboa | - |"));
+        assert!(output.contains("| 1 | PS5 URGENTE | 350€ | +8% | Porto | URGENT NEW |"));
+        assert!(output.contains("| 2 | PS5 usada | 300€ | -8% | Lisboa | - |"));
     }
 
     const OSC8_START: &str = "\x1b]8;;";
@@ -780,5 +845,96 @@ mod tests {
         let visible = linked.replace(&hyperlink("42", "https://example.com/42"), "42");
 
         assert_eq!(visible, plain);
+    }
+
+    /// Character offset of the "vs avg" column: ID (10) + Title (45) + Price (12) + separators
+    const VS_AVG_COLUMN: usize = 10 + 1 + 45 + 1 + 12 + 1;
+
+    fn priced_offers(prices: &[Option<f64>]) -> Vec<OfferData> {
+        prices
+            .iter()
+            .enumerate()
+            .map(|(i, price)| create_test_offer(i as i64 + 1, "Item", *price, Some("Porto")))
+            .collect()
+    }
+
+    #[test]
+    fn test_average_price_ignores_missing_and_zero_prices() {
+        let offers = priced_offers(&[Some(100.0), Some(300.0), None, Some(0.0)]);
+        assert_eq!(average_price(&offers), Some(200.0));
+    }
+
+    #[test]
+    fn test_average_price_without_prices_is_none() {
+        assert_eq!(average_price(&priced_offers(&[None, Some(0.0)])), None);
+        assert_eq!(average_price(&[]), None);
+    }
+
+    #[test]
+    fn test_price_vs_average() {
+        assert_eq!(price_vs_average(Some(150.0), Some(200.0)), Some(-25.0));
+        assert_eq!(price_vs_average(Some(250.0), Some(200.0)), Some(25.0));
+        assert_eq!(price_vs_average(Some(200.0), Some(200.0)), Some(0.0));
+        assert_eq!(price_vs_average(None, Some(200.0)), None);
+        assert_eq!(price_vs_average(Some(0.0), Some(200.0)), None);
+        assert_eq!(price_vs_average(Some(150.0), None), None);
+    }
+
+    #[test]
+    fn test_variation_label() {
+        let labels: Vec<String> = [Some(12.4), Some(-7.6), Some(0.4), Some(-0.4), None]
+            .into_iter()
+            .map(variation_label)
+            .collect();
+        assert_eq!(labels, vec!["+12%", "-8%", "0%", "0%", "-"]);
+    }
+
+    #[test]
+    fn test_format_table_shows_average_and_variation() {
+        let offers = priced_offers(&[Some(100.0), Some(300.0), None]);
+
+        let output = format_table("q", "newest", &offers, None, None, false);
+
+        assert!(output.contains("Average price: 200.00 €"));
+        assert!(output.contains("vs avg"));
+        let cells: Vec<String> = output
+            .lines()
+            .filter(|l| l.contains("Item"))
+            .map(|l| l.chars().skip(VS_AVG_COLUMN).take(8).collect::<String>())
+            .collect();
+        assert_eq!(cells, vec!["-50%    ", "+50%    ", "-       "]);
+    }
+
+    #[test]
+    fn test_format_table_without_prices_has_no_average_line() {
+        let output = format_table("q", "newest", &priced_offers(&[None]), None, None, false);
+        assert!(!output.contains("Average price"));
+    }
+
+    #[test]
+    fn test_format_json_includes_average_and_variation() {
+        let offers = priced_offers(&[Some(100.0), Some(300.0), None]);
+
+        let output = format_json("q", "newest", &offers, None, None, None, None);
+        let json: serde_json::Value = serde_json::from_str(&output).unwrap();
+
+        assert_eq!(json["avg_price"], serde_json::json!(200.0));
+        let pcts: Vec<&serde_json::Value> =
+            json["items"].as_array().unwrap().iter().map(|i| &i["price_vs_avg_pct"]).collect();
+        assert_eq!(
+            pcts,
+            vec![&serde_json::json!(-50.0), &serde_json::json!(50.0), &serde_json::Value::Null]
+        );
+    }
+
+    #[test]
+    fn test_format_markdown_includes_average_and_variation() {
+        let offers = priced_offers(&[Some(100.0), Some(300.0)]);
+
+        let output = format_markdown("q", "newest", &offers, None, None);
+
+        assert!(output.contains("**Average price:** 200.00€"));
+        assert!(output.contains("- **Price:** 100.00€ (-50% vs average)"));
+        assert!(output.contains("| 2 | Item | 300€ | +50% | Porto | - |"));
     }
 }
