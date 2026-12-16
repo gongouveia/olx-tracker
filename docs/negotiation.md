@@ -11,6 +11,10 @@ The tools write **the first message** to a seller, and nothing else. Replies, co
 arranging the pickup are up to you, in the chat. No tool, skill or daemon answers a seller for
 you. Send one first message per ad, and never follow up on an unanswered message.
 
+The closing drafts F1–F3 in [When to stop](#when-to-stop) are no exception: you send them by
+hand. A skill may show the matching draft when you paste a seller's reply and ask what to do,
+but it never sends it.
+
 ## Two ways to open
 
 | Skill | Use when | The message |
@@ -97,3 +101,62 @@ Only state what is true and what you confirmed:
 A skill shows the draft and waits for your OK. It then sends it with
 `olx-tracker message <ad-url> "<text>"`, which asks once more before clicking send. Where that
 command isn't available yet, the skill gives you the text to paste into OLX yourself.
+
+## When to stop
+
+Once the seller replies, sort the reply into one of three outcomes: **stop**, **settle** or
+**continue**.
+
+### Stop: end the conversation
+
+| Seller's reply | Typical wording | Why stop | What to do |
+|---|---|---|---|
+| Firm refusal or fixed price | "preço fixo", "não negociável", "preço firme", "não baixo", "é o preço" | The seller said no ([Honesty](#honesty)) | Optional close F1, or buy at the asking price if it is ≤ C |
+| Sold or reserved | "já vendi", "está reservado", "já não tenho" | Nothing left to buy | Close F2, or say nothing |
+| Counter-offer above C | "faço por 780€" with C = 720€ | Going on means paying more than C, or pushing | Close F3, which states your price once. No second offer |
+| Second counter still above C | The seller repeats or barely moves | Two rounds without a deal | Stop without a message |
+| Rude reply, or a request to stop | insults, "não me chateie", "não insista" | Clear signal | Stop without a message. Don't reply |
+| No reply | No answer within 48 h | No follow-ups ([Scope](#scope-first-message-only)) | Nothing. Don't send a second message |
+| **Scam signals** | Payment through a link, "MB Way para confirmar", a deposit before you see the item, a courier or "OLX Entregas" link sent in the chat, asking for your phone, email, NIF or card details, moving to WhatsApp before any deal | Fraud risk, not a negotiation | Stop **without a message**, and report the ad in OLX |
+
+### Settle: close the deal
+
+| Seller's reply | Typical wording | What to do |
+|---|---|---|
+| Accepts your offer | "pode ser", "aceito", "combinado" | Arrange pickup or shipping. Don't haggle further |
+| Counter-offer ≤ C | "faço por 700€" with C = 720€ | Accept it. Don't try to squeeze out a few euros more |
+
+### Continue
+
+| Seller's reply | Typical wording | What to do |
+|---|---|---|
+| Open to an offer, but names no price | "faça uma proposta", "quanto oferece?" | One offer, worked out as in [Prices](#prices) |
+| A question about pickup, shipping or the item | "é para levantar onde?" | Answer it truthfully |
+
+### Limits
+
+- **At most two rounds of offers** per ad: the opening offer and one more. After that, stop or
+  settle.
+- **Never go above C**, and never make a new offer after the seller has refused.
+- **Never restart a conversation you stopped**, even if the price drops later. Only a new ad
+  opens a new conversation, and a relisting is the same ad.
+
+### Closing drafts
+
+You send these by hand, after reading the reply. No tool or skill sends them. They follow
+[Writing the message](#writing-the-message): `{Saudação}` by the time of day, at most 160
+characters before the sign-off, and the sign-off on a new line.
+
+| # | When | Message |
+|---|---|---|
+| F1 | Firm refusal | {Saudação}, compreendo. Obrigado pela resposta e boa sorte com a venda. |
+| F2 | Sold or reserved | {Saudação}, obrigado pelo aviso. Boa continuação. |
+| F3 | Counter-offer above C | {Saudação}, agradeço, mas o máximo que consigo é {oferta}€. Se mudar de ideias, avise. Obrigado. |
+
+F3 is the only close that names a price, and `{oferta}` is at most C. It is stated **once**:
+after it, the next step is the seller's, and you don't send another message.
+
+```text
+Boa tarde, agradeço, mas o máximo que consigo é 720€. Se mudar de ideias, avise. Obrigado.
+Cumprimentos, Gonçalo Gouveia
+```

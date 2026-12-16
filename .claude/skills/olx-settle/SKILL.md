@@ -63,3 +63,8 @@ Show the message and the price reasoning, and ask whether to send it. Then:
 - Otherwise, give the message for the user to paste into the OLX chat.
 
 One message per ad. If the seller counters, the reply is the user's to write.
+
+After the seller replies, see
+[When to stop](../../../docs/negotiation.md#when-to-stop). If the user pastes the reply and asks
+what to do, say whether to stop, settle or continue, and show the matching closing draft (F1–F3)
+if there is one. The user sends it by hand: never send it.

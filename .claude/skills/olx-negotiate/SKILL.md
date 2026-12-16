@@ -66,3 +66,8 @@ Show the message and the price reasoning, and ask whether to send it. Then:
 
 One message per ad. If the user wants to follow up on an unanswered message, or to answer the
 seller, say that's outside this skill and theirs to write.
+
+After the seller replies, see
+[When to stop](../../../docs/negotiation.md#when-to-stop). If the user pastes the reply and asks
+what to do, say whether to stop, settle or continue, and show the matching closing draft (F1–F3)
+if there is one. The user sends it by hand: never send it.
