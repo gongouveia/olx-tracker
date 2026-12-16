@@ -70,17 +70,21 @@ olx-tracker search "ps5" --keyword "slim" --format json
 `--city` has known problems, so check the location of the results: see
 [Portugal Coverage](#portugal-coverage).
 
-**Output:**
+**Output** (a real search; in a terminal that supports links, each ID opens the ad):
 ```
-OLX Search Results: "iphone 14"
-================================================================================
-  Price    Title                                              Location
---------------------------------------------------------------------------------
-  €450     iPhone 14 Pro 128GB como novo                      Porto
-  €380     iPhone 14 128GB c/ caixa                           Vila Nova de Gaia
-  €520     iPhone 14 Pro Max 256GB                            Lisboa
-  
-💡 Found 3 listings
+Found 4 result(s) for 'iphone 14' (sorted by relevance):
+Average price: 398.50 €
+
+ID         Title                                         Price        vs avg   Location             Flags
+--------------------------------------------------------------------------------------------------------------
+676093380  Iphone 14 pro 512 GB                          450.00 €     +13%     Algueirão-Mem M...
+675758063  iPhone 12 Pro Max 256Gb, Bateria 100% (6...   295.00 €     -26%     Santo António d...   GREAT FIXED
+672884135  IPHONE 14 PLUS 128GB  ( usado )               399.00 €     0%       Rebordosa, Porto     GREAT
+675761613  iPhone 14 pro max                             450.00 €     +13%     Parque das Naçõ...
+
+URLs:
+  676093380 - https://www.olx.pt/d/anuncio/iphone-14-pro-512-gb-IDJKOLV.html
+  ...
 ```
 
 ### Track Searches
@@ -378,6 +382,11 @@ Until #12 lands, check the location column of the results, and prefer a search w
   base_url = "http://127.0.0.1:8000/offers.json"
   ```
 
+- **At most 1,000 results per search.** OLX stops paging at 1,000 (`total_elements`), even when
+  it reports more matches. Narrow the query, the price range or the place to see the rest.
+- **Pages are bigger than `limit`.** OLX adds about 15 promoted ads to each page of 50. The tool
+  counts only unique listings toward `--max`, so a promoted ad that also appears in its normal
+  position is shown once.
 - **Location filtering** is unreliable until #12 is fixed (see above).
 - **Notifications go to Discord and generic webhooks.** The Google Chat URL can be stored, but
   nothing sends to it yet.
