@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#f2f4f5"/>
+<rect x="0" y="0" width="1440" height="64" rx="0" fill="#002f34"/>
+<text x="28" y="40" font-size="22" font-weight="800" fill="#fff" text-anchor="start">olx-tracker</text>
+<text x="166" y="40" font-size="11" font-weight="400" fill="#b9d3d6" text-anchor="start">unofficial · not affiliated with OLX</text>
+<text x="1412" y="40" font-size="14" font-weight="700" fill="#23e5db" text-anchor="end">← Campaigns</text>
+<rect x="28" y="92" width="240" height="300" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="40" y="104" width="216" height="44" rx="6" fill="#e8fbfa"/>
+<rect x="40" y="104" width="4" height="44" rx="2" fill="#002f34"/>
+<text x="58" y="132" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">Profile &amp; location</text>
+<text x="58" y="186" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Messages</text>
+<text x="58" y="240" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Payment</text>
+<text x="58" y="294" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Connections</text>
+<text x="58" y="348" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Notifications</text>
+<text x="28" y="424" font-size="28" font-weight="800" fill="#002f34" text-anchor="start">Settings</text>
+<text x="28" y="450" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Used by every campaign unless</text>
+<text x="28" y="468" font-size="13" font-weight="400" fill="#406367" text-anchor="start">a campaign overrides it.</text>
+<rect x="296" y="92" width="1116" height="760" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="324" y="132" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">Location</text>
+<text x="324" y="154" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Default search area and the pickup area offered in messages. A town or area is enough: no street or door number.</text>
+<text x="324" y="186" font-size="13" font-weight="700" fill="#002f34" text-anchor="start">Town or area</text>
+<rect x="324" y="196" width="320" height="44" rx="6" fill="#fff" stroke="#8aa3a6" stroke-width="1"/>
+<text x="338" y="224" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Coimbra</text>
+<text x="324" y="260" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Saved as olx.my_address</text>
+<text x="664" y="186" font-size="13" font-weight="700" fill="#002f34" text-anchor="start">Search radius</text>
+<rect x="664" y="196" width="200" height="44" rx="6" fill="#fff" stroke="#8aa3a6" stroke-width="1"/>
+<text x="678" y="224" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">10 km</text>
+<text x="884" y="186" font-size="13" font-weight="700" fill="#002f34" text-anchor="start">District (OLX region)</text>
+<rect x="884" y="196" width="220" height="44" rx="6" fill="#fff" stroke="#8aa3a6" stroke-width="1"/>
+<text x="898" y="224" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Coimbra</text>
+<rect x="1136" y="200" width="20" height="20" rx="4" fill="#002f34" stroke="#002f34" stroke-width="2"/>
+<path d="M1140 210 l4 4 l8 -8" fill="none" stroke="#fff" stroke-width="2.5"/>
+<text x="1168" y="215" font-size="15" font-weight="600" fill="#002f34" text-anchor="start">I can pick up</text>
+<text x="1168" y="234" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Offer pickup in messages</text>
+<rect x="1136" y="244" width="20" height="20" rx="4" fill="#fff" stroke="#002f34" stroke-width="2"/>
+<text x="1168" y="259" font-size="15" font-weight="600" fill="#002f34" text-anchor="start">Shipping OK</text>
+<text x="1168" y="278" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Offer 'envio para Coimbra'</text>
+<rect x="324" y="290" width="1060" height="1" rx="0" fill="#d8dfe0"/>
+<text x="324" y="326" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">Message tone</text>
+<text x="324" y="348" font-size="13" font-weight="400" fill="#406367" text-anchor="start">How drafts address the seller. You still approve every message.</text>
+<rect x="324" y="364" width="420" height="64" rx="8" fill="#e8fbfa" stroke="#002f34" stroke-width="2"/>
+<circle cx="348" cy="396" r="9" fill="#fff"/>
+<circle cx="348" cy="396" r="9" fill="none" stroke="#002f34" stroke-width="2"/>
+<circle cx="348" cy="396" r="5" fill="#002f34"/>
+<text x="370" y="392" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">Formal (recommended)</text>
+<text x="370" y="412" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Third person: “Ainda tem…? Aceitaria…?”</text>
+<rect x="764" y="364" width="420" height="64" rx="8" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<circle cx="788" cy="396" r="9" fill="#fff"/>
+<circle cx="788" cy="396" r="9" fill="none" stroke="#002f34" stroke-width="2"/>
+<text x="810" y="392" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">Informal</text>
+<text x="810" y="412" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Friendly “Olá”, still polite; never PT-BR</text>
+<rect x="1204" y="364" width="180" height="64" rx="8" fill="#f2f4f5"/>
+<text x="1216" y="388" font-size="12" font-weight="700" fill="#406367" text-anchor="start">Sign-off</text>
+<text x="1216" y="410" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">Gonçalo Gouveia</text>
+<rect x="324" y="440" width="1060" height="70" rx="8" fill="#f2f4f5"/>
+<text x="340" y="464" font-size="12" font-weight="700" fill="#406367" text-anchor="start">Preview</text>
+<text x="340" y="488" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">Boa tarde, ainda tem a TV Xiaomi A2? Aceitaria 190€? Posso ir buscar a Coimbra e pagar em mão.</text>
+<text x="340" y="504" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Cumprimentos, Gonçalo Gouveia</text>
+<rect x="324" y="530" width="1060" height="1" rx="0" fill="#d8dfe0"/>
+<text x="324" y="566" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">Preferred payment</text>
+<text x="324" y="588" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Mentioned in drafts when it helps close a deal. Pick in order of preference.</text>
+<rect x="324" y="604" width="252" height="74" rx="8" fill="#e8fbfa" stroke="#002f34" stroke-width="2"/>
+<circle cx="348" cy="641" r="12" fill="#002f34"/>
+<text x="348" y="646" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">1</text>
+<text x="370" y="636" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">Cash on pickup</text>
+<text x="370" y="656" font-size="12" font-weight="400" fill="#406367" text-anchor="start">“pagamento em mão”</text>
+<rect x="592" y="604" width="252" height="74" rx="8" fill="#e8fbfa" stroke="#002f34" stroke-width="2"/>
+<circle cx="616" cy="641" r="12" fill="#002f34"/>
+<text x="616" y="646" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">2</text>
+<text x="638" y="636" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">MB WAY on pickup</text>
+<text x="638" y="656" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Only after seeing the item</text>
+<rect x="860" y="604" width="252" height="74" rx="8" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<circle cx="884" cy="641" r="12" fill="none" stroke="#b5c4c6" stroke-width="2"/>
+<text x="906" y="636" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">Bank transfer</text>
+<text x="906" y="656" font-size="12" font-weight="400" fill="#406367" text-anchor="start">For shipped items</text>
+<rect x="1128" y="604" width="252" height="74" rx="8" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<circle cx="1152" cy="641" r="12" fill="none" stroke="#b5c4c6" stroke-width="2"/>
+<text x="1174" y="636" font-size="15" font-weight="700" fill="#002f34" text-anchor="start">OLX Pay / Entregas</text>
+<text x="1174" y="656" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Protected shipping through OLX</text>
+<rect x="324" y="694" width="1060" height="52" rx="8" fill="#fff4e5" stroke="#f2c48d" stroke-width="1"/>
+<text x="340" y="716" font-size="13" font-weight="600" fill="#7a3a00" text-anchor="start">Safety: never pay before seeing the item, never pay through a link sent in the chat, and never share card</text>
+<text x="340" y="734" font-size="13" font-weight="600" fill="#7a3a00" text-anchor="start">details or codes. A seller who asks for that is a scam signal: stop and report the ad (#19).</text>
+<rect x="1116" y="780" width="120" height="46" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1176.0" y="808.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Cancel</text>
+<rect x="1248" y="780" width="136" height="46" rx="6" fill="#002f34"/>
+<text x="1316.0" y="808.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Save settings</text>
+</svg>
