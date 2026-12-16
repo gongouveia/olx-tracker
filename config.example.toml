@@ -12,8 +12,8 @@ country = "pt"
 # Custom base URL (overrides country setting)
 # base_url = "https://www.olx.pt/api/v1/offers"
 
-# User agent for requests
-user_agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+# User agent for requests (default: "olx-tracker/<version> (+https://github.com/gongouveia/olx-tracker)")
+# user_agent = "olx-tracker/0.1"
 
 # Delay between requests in milliseconds (rate limiting)
 request_delay_ms = 1000
