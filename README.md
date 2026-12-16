@@ -157,10 +157,14 @@ Search results flag listings whose title or description signals:
 |------|---------|------------------------------|
 | `URGENT` | Seller wants to sell fast | `urgente`, `urgent`, `preciso de vender`, `tem de sair`, `venda rápida`, … |
 | `NEW` | Item is unused | `nunca usado`, `selado`, `por estrear`, `sem uso`, `lacrado`, `never used`, `sealed`, … |
+| `GREAT` | Item is used but in great condition | `como novo`, `excelente estado`, `ótimo estado`, `muito bom estado`, `impecável`, `semi-novo`, `like new`, … |
 
-Bare `novo` is not matched (`como novo` means used in good condition), and a phrase preceded by
-`não`/`not` is ignored. Flags appear as a column in table output, as `"flags": ["urgent", "new"]`
-in JSON, and in the details and summary table of Markdown output.
+Bare `novo` is not matched by `NEW` (`como novo` means used in great condition, so it is `GREAT`),
+and plain `bom estado` is not matched by `GREAT`: it is how sellers describe ordinary used items.
+A listing that matches both `NEW` and `GREAT` is shown as `NEW` only. A phrase preceded by
+`não`/`not` within two words (`está`/`em` are skipped, so `não está em excelente estado` counts)
+is ignored. Flags appear as a column in table output, as `"flags": ["urgent", "new"]` or
+`"flags": ["great_condition"]` in JSON, and in the details and summary table of Markdown output.
 
 ### Price vs Average
 

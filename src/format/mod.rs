@@ -769,6 +769,25 @@ mod tests {
         assert!(output.contains("| 2 | PS5 usada | 300€ | -8% | Lisboa | - |"));
     }
 
+    fn great_offer() -> Vec<OfferData> {
+        let mut great = create_test_offer(3, "TV LG como nova", Some(120.0), Some("Coimbra"));
+        great.description = Some("Em <b>excelente estado</b>".to_string());
+        vec![great]
+    }
+
+    #[test]
+    fn test_great_condition_flag_in_every_format() {
+        let table = format_table("tv", "newest", &great_offer(), None, None, false);
+        let json = format_json("tv", "newest", &great_offer(), None, None, None, None);
+        let markdown = format_markdown("tv", "newest", &great_offer(), None, None);
+
+        let row = table.lines().find(|l| l.starts_with("3 ")).unwrap();
+        assert!(row.trim_end().ends_with("GREAT"), "row: {row}");
+        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(json["items"][0]["flags"], serde_json::json!(["great_condition"]));
+        assert!(markdown.contains("- **Flags:** GREAT\n"), "markdown: {markdown}");
+    }
+
     const OSC8_START: &str = "\x1b]8;;";
 
     fn env_from(vars: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
