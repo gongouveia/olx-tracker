@@ -1,4 +1,5 @@
 pub mod api;
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod filters;
@@ -7,6 +8,7 @@ pub mod format;
 pub mod notify;
 pub mod secret;
 pub mod server;
+pub mod settings;
 pub mod tracker;
 
 pub use api::{OlxClient, SortOrder};
