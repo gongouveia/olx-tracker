@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -7,7 +7,7 @@ use chrono::Utc;
 use olx_tracker::Config;
 use olx_tracker::auth::CredentialStore;
 use olx_tracker::auth::login::{LoginOptions, capture_access_token};
-use olx_tracker::browser::{PROFILE_DIR, find_browser};
+use olx_tracker::browser::{find_browser, profile_beside};
 
 use super::set::save_token;
 
@@ -16,7 +16,7 @@ pub const NO_BROWSER: &str = "No Chrome, Edge or Chromium found. Pass --browser 
 
 /// The OLX browser profile, beside the config file like `credentials.toml`
 pub fn browser_profile(store: &CredentialStore) -> PathBuf {
-    store.path().parent().unwrap_or_else(|| Path::new("")).join(PROFILE_DIR)
+    profile_beside(store.path())
 }
 
 pub async fn cmd_login(

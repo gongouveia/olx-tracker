@@ -59,6 +59,11 @@ fn browser_candidates() -> Vec<PathBuf> {
     paths
 }
 
+/// The OLX browser profile beside a file in the config folder, such as `credentials.toml`
+pub fn profile_beside(file: &Path) -> PathBuf {
+    file.parent().unwrap_or_else(|| Path::new("")).join(PROFILE_DIR)
+}
+
 /// Chrome, Edge or Chromium: the browsers that speak the `DevTools` protocol
 pub fn find_browser() -> Option<PathBuf> {
     browser_candidates().into_iter().find(|path| path.is_file())

@@ -112,3 +112,10 @@ const ON: &str = "1";
 fn parse_bound(value: &str) -> Option<f64> {
     value.trim().parse::<f64>().ok().filter(|bound| bound.is_finite() && *bound >= 0.0)
 }
+
+/// The Send button posts the draft text the user saw
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SendForm {
+    pub text: String,
+}

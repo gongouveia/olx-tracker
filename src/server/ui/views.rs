@@ -49,9 +49,9 @@ const TOO_LONG: &str = "This message is too long even in its shortest form.";
 const INVALID_SETTINGS: &str = "Fix the highlighted settings to see the preview.";
 const POLL_GUARD: &str = "[!document.querySelector('.draft-text')]";
 const CONNECTED_NOTE: &str =
-    "A token is stored in credentials.toml. Searching and messages use it once #11 and #13 land.";
+    "A token is stored in credentials.toml. Drafts can be sent to sellers from here.";
 const DISCONNECTED_NOTE: &str =
-    "Connecting comes with #11 (OLX login). Searching works without it.";
+    "Run `olx-tracker login` to connect and send drafts from here. Searching works without it.";
 const UNKNOWN_CONNECTION_NOTE: &str = "credentials.toml could not be read.";
 
 #[derive(Template)]
@@ -87,6 +87,14 @@ pub struct OpportunitiesFragment {
 #[template(path = "draft.html")]
 pub struct DraftFragment {
     pub draft: DraftView,
+    pub send: SendView,
+}
+
+#[derive(Template)]
+#[template(path = "sent.html")]
+pub struct SendResultFragment {
+    pub sent_at: Option<String>,
+    pub message: String,
 }
 
 #[derive(Template)]
@@ -255,6 +263,7 @@ pub struct CardView {
     pub versus: Option<VersusView>,
     pub flags: Vec<&'static str>,
     pub reason: String,
+    pub sent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,6 +279,14 @@ pub struct DraftView {
     pub count: usize,
     pub limit: usize,
     pub error: Option<String>,
+}
+
+/// The Send part of a draft: shown only when OLX is connected and the listing has no message yet
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendView {
+    pub connected: bool,
+    pub sent: bool,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -311,9 +328,13 @@ pub fn nav(db: &Database, state: &AppState) -> anyhow::Result<Nav> {
     Ok(Nav { groups, olx_connected, olx_note })
 }
 
+/// Whether an OLX token is stored, as `login` and `set olx.access_token` store it
+pub fn olx_connected(state: &AppState) -> anyhow::Result<bool> {
+    CredentialStore::beside(&state.config_path).has_olx_access_token()
+}
+
 fn olx_connection(state: &AppState) -> (bool, &'static str) {
-    let store = CredentialStore::beside(&state.config_path);
-    match store.has_olx_access_token() {
+    match olx_connected(state) {
         Ok(true) => (true, CONNECTED_NOTE),
         Ok(false) => (false, DISCONNECTED_NOTE),
         Err(_) => (false, UNKNOWN_CONNECTION_NOTE),
@@ -577,7 +598,8 @@ fn event_detail(event: &CampaignEvent) -> String {
             EventKind::Skipped
             | EventKind::Deleted
             | EventKind::MarkedBought
-            | EventKind::DraftCreated,
+            | EventKind::DraftCreated
+            | EventKind::MessageSent,
             Some(id),
         ) => {
             format!("Listing {id}")
@@ -593,8 +615,12 @@ pub fn opportunities(
     average: Option<f64>,
     shown: Vec<Opportunity>,
     hidden: Vec<HiddenView>,
+    sent: &[i64],
 ) -> OpportunitiesView {
-    let cards: Vec<CardView> = shown.iter().map(card).collect();
+    let cards: Vec<CardView> = shown
+        .iter()
+        .map(|opportunity| card(opportunity, sent.contains(&opportunity.listing.id)))
+        .collect();
     let summary_line = format!("Showing {} of {} listings", cards.len(), total);
     let average_line = average.map_or_else(
         || MIN_AVERAGE_NOTE.to_string(),
@@ -641,7 +667,7 @@ fn query_string(pairs: &[(String, String)]) -> String {
     pairs.iter().map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join("&")
 }
 
-fn card(opportunity: &Opportunity) -> CardView {
+fn card(opportunity: &Opportunity, sent: bool) -> CardView {
     let listing = &opportunity.listing;
     let place = [listing.city.as_deref(), listing.region.as_deref()]
         .into_iter()
@@ -665,6 +691,7 @@ fn card(opportunity: &Opportunity) -> CardView {
         }),
         flags: opportunity.flags.iter().map(|flag| flag.label()).collect(),
         reason: opportunity.reason(),
+        sent,
     }
 }
 

@@ -159,6 +159,9 @@ button.chip.on { background: var(--accent); color: var(--primary); border-color:
 .draft { margin-top: 10px; background: var(--bg); border-radius: var(--radius); padding: 10px; border-left: 4px solid var(--accent); }
 .draft-text { width: 100%; font-size: 0.95rem; }
 .draft-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 8px; }
+.draft-buttons { display: flex; align-items: center; gap: 8px; }
+.sending { color: var(--muted); font-size: 0.85rem; }
+.sent-ok { color: var(--good); font-weight: 600; margin: 0; }
 .count { font-size: 0.85rem; color: var(--muted); }
 .count.over { color: var(--error); font-weight: 600; }
 

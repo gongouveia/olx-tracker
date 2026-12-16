@@ -22,6 +22,7 @@ mod error;
 mod handlers;
 mod models;
 mod routes;
+pub mod sender;
 mod state;
 mod ui;
 
@@ -50,10 +51,12 @@ pub async fn serve(
     let state = AppState {
         db_path,
         config: config.clone(),
-        config_path,
+        config_path: config_path.clone(),
         api_key: api_key.map(Into::into),
         timeout: Duration::from_secs(timeout_secs),
         daemon: Arc::new(Mutex::new(None)),
+        sender: Arc::new(sender::BrowserSender::beside(&config_path)),
+        send_lock: Arc::new(Mutex::new(())),
     };
     let shutdown_state = state.clone();
     let app = build_app(state);
@@ -91,6 +94,8 @@ mod tests {
             api_key: api_key.map(Into::into),
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
+            sender: Arc::new(sender::fake::FakeSender::default()),
+            send_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -995,6 +1000,8 @@ mod tests {
             api_key: api_key.map(Into::into),
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
+            sender: Arc::new(sender::fake::FakeSender::default()),
+            send_lock: Arc::new(Mutex::new(())),
         }
     }
 

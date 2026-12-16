@@ -1,0 +1,10 @@
+<div class="draft">
+  {% if let Some(time) = sent_at %}
+  <p class="sent-ok">Sent ✓ ({{ time }})</p>
+  {% if !message.is_empty() %}
+  <p class="note">{{ message }}</p>
+  {% endif %}
+  {% else %}
+  <p class="notice error">{{ message }}</p>
+  {% endif %}
+</div>
