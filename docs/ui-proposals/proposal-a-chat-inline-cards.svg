@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#f2f4f5"/>
+<rect x="0" y="0" width="300" height="900" rx="0" fill="#002f34"/>
+<text x="20" y="44" font-size="22" font-weight="800" fill="#fff" text-anchor="start">olx-tracker</text>
+<text x="158" y="44" font-size="11" font-weight="400" fill="#b9d3d6" text-anchor="start">unofficial</text>
+<rect x="20" y="68" width="260" height="44" rx="6" fill="#23e5db"/>
+<text x="150" y="95" font-size="15" font-weight="700" fill="#002f34" text-anchor="middle">+ New campaign</text>
+<text x="20" y="142" font-size="11" font-weight="700" fill="#b9d3d6" text-anchor="start">RUNNING</text>
+<rect x="20" y="152" width="260" height="56" rx="6" fill="#0b4a50" stroke="#23e5db" stroke-width="2"/>
+<text x="32" y="175" font-size="14" font-weight="700" fill="#fff" text-anchor="start">Xiaomi TV 55" · Coimbra</text>
+<text x="32" y="195" font-size="12" font-weight="400" fill="#b9d3d6" text-anchor="start">Discount · max 300€ · 7 opportunities</text>
+<text x="32" y="235" font-size="14" font-weight="600" fill="#fff" text-anchor="start">PS5 Slim · Lisboa</text>
+<text x="32" y="255" font-size="12" font-weight="400" fill="#b9d3d6" text-anchor="start">Deal · max 380€ · 3 opportunities</text>
+<text x="20" y="296" font-size="11" font-weight="700" fill="#b9d3d6" text-anchor="start">PAUSED</text>
+<text x="32" y="322" font-size="14" font-weight="600" fill="#fff" text-anchor="start">iPhone 13 · Porto</text>
+<text x="32" y="342" font-size="12" font-weight="400" fill="#b9d3d6" text-anchor="start">Discount · max 400€</text>
+<rect x="206" y="312" width="64" height="30" rx="6" fill="#002f34" stroke="#b9d3d6" stroke-width="1"/>
+<text x="238" y="332" font-size="12" font-weight="400" fill="#fff" text-anchor="middle">Resume</text>
+<text x="20" y="384" font-size="11" font-weight="700" fill="#b9d3d6" text-anchor="start">DONE</text>
+<text x="32" y="410" font-size="14" font-weight="600" fill="#fff" text-anchor="start">Bicicleta BTT · Braga</text>
+<text x="32" y="430" font-size="12" font-weight="400" fill="#b9d3d6" text-anchor="start">Bought for 220€ · 2 Dec</text>
+<rect x="20" y="826" width="260" height="56" rx="6" fill="#0b4a50"/>
+<circle cx="38" cy="854" r="5" fill="#3ad17a"/>
+<text x="52" y="850" font-size="13" font-weight="700" fill="#fff" text-anchor="start">OLX connected</text>
+<text x="52" y="868" font-size="11" font-weight="400" fill="#b9d3d6" text-anchor="start">Token valid · 6 days left</text>
+<rect x="300" y="0" width="1140" height="64" rx="0" fill="#fff"/>
+<rect x="300" y="64" width="1140" height="1" rx="0" fill="#d8dfe0"/>
+<text x="328" y="30" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">Xiaomi TV 55" · Coimbra</text>
+<text x="328" y="50" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Running since 14 Dec · checks every 15 min · discount, ceiling 300€</text>
+<rect x="1150" y="12" width="80" height="40" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1190.0" y="37.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Pause</text>
+<rect x="1240" y="12" width="176" height="40" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1328.0" y="37.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Start new from this</text>
+<rect x="1012" y="90" width="400" height="42" rx="12" fill="#002f34"/>
+<text x="1028" y="120" font-size="15" font-weight="400" fill="#fff" text-anchor="start">Show me only the urgent ones under 250€</text>
+<rect x="328" y="146" width="680" height="42" rx="12" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="344" y="176" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Found 3 of 7 opportunities. Filters: URGENT, ≤ 250€. Average is 238€.</text>
+<rect x="328" y="202" width="83.2" height="32" rx="16" fill="#23e5db"/>
+<text x="340" y="223" font-size="13" font-weight="700" fill="#002f34" text-anchor="start">URGENT ✕</text>
+<rect x="419.2" y="202" width="83.2" height="32" rx="16" fill="#23e5db"/>
+<text x="431.2" y="223" font-size="13" font-weight="700" fill="#002f34" text-anchor="start">≤ 250€ ✕</text>
+<rect x="510.4" y="202" width="120.2" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="522.4" y="223" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Below average</text>
+<rect x="638.6" y="202" width="61.0" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="650.6" y="223" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">GREAT</text>
+<rect x="707.6" y="202" width="98.0" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="719.6" y="223" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Hide FIXED</text>
+<rect x="813.6" y="202" width="127.60000000000001" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="825.6" y="223" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Sort: cheapest</text>
+<rect x="328" y="250" width="900" height="138" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="342" y="264" width="150" height="110" rx="6" fill="#dce6e7"/>
+<text x="417" y="324" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="508" y="286" font-size="16" font-weight="600" fill="#002f34" text-anchor="start">Xiaomi Mi TV P1 55" 4K — urgente, mudança</text>
+<text x="1040" y="288" font-size="20" font-weight="800" fill="#002f34" text-anchor="end">210 €</text>
+<text x="508" y="310" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Eiras, Coimbra · today 09:12</text>
+<rect x="508" y="322" width="91" height="22" rx="4" fill="#e3f7ee"/>
+<text x="515" y="337" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">-12% vs avg</text>
+<rect x="605" y="322" width="56" height="22" rx="4" fill="#ffe9d6"/>
+<text x="612" y="337" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">URGENT</text>
+<text x="508" y="366" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Moving house, 12% below average. Suggested offer 170€ (floor 158€).</text>
+<rect x="1062" y="284" width="150" height="40" rx="6" fill="#002f34"/>
+<text x="1137.0" y="309.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Draft message</text>
+<rect x="1062" y="332" width="150" height="36" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1137.0" y="355.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Skip</text>
+<rect x="328" y="402" width="900" height="138" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="342" y="416" width="150" height="110" rx="6" fill="#dce6e7"/>
+<text x="417" y="476" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="508" y="438" font-size="16" font-weight="600" fill="#002f34" text-anchor="start">TV Xiaomi A2 55" como nova</text>
+<text x="1040" y="440" font-size="20" font-weight="800" fill="#002f34" text-anchor="end">235 €</text>
+<text x="508" y="462" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Santo António dos Olivais · yesterday</text>
+<rect x="508" y="474" width="84" height="22" rx="4" fill="#e3f7ee"/>
+<text x="515" y="489" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">-1% vs avg</text>
+<rect x="598" y="474" width="112" height="22" rx="4" fill="#ffe9d6"/>
+<text x="605" y="489" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">URGENT · GREAT</text>
+<text x="508" y="518" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Great condition, seller in a hurry. Suggested offer 190€.</text>
+<rect x="1062" y="436" width="150" height="40" rx="6" fill="#002f34"/>
+<text x="1137.0" y="461.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Draft message</text>
+<rect x="1062" y="484" width="150" height="36" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1137.0" y="507.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Skip</text>
+<rect x="328" y="554" width="900" height="138" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="342" y="568" width="150" height="110" rx="6" fill="#dce6e7"/>
+<text x="417" y="628" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="508" y="590" font-size="16" font-weight="600" fill="#002f34" text-anchor="start">Xiaomi TV Q1E 55" QLED</text>
+<text x="1040" y="592" font-size="20" font-weight="800" fill="#002f34" text-anchor="end">245 €</text>
+<text x="508" y="614" font-size="13" font-weight="400" fill="#406367" text-anchor="start">Coimbra (Sé Nova) · 15 Dec</text>
+<rect x="508" y="626" width="84" height="22" rx="4" fill="#e3f7ee"/>
+<text x="515" y="641" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">+3% vs avg</text>
+<rect x="598" y="626" width="112" height="22" rx="4" fill="#ffe9d6"/>
+<text x="605" y="641" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">URGENT · FIXED</text>
+<text x="508" y="670" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Price is fixed: ask only if it is still available.</text>
+<rect x="1062" y="588" width="150" height="40" rx="6" fill="#002f34"/>
+<text x="1137.0" y="613.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Draft message</text>
+<rect x="1062" y="636" width="150" height="36" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1137.0" y="659.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Skip</text>
+<rect x="300" y="826" width="1140" height="74" rx="0" fill="#fff"/>
+<rect x="300" y="826" width="1140" height="1" rx="0" fill="#d8dfe0"/>
+<rect x="328" y="840" width="980" height="46" rx="6" fill="#fff" stroke="#002f34" stroke-width="2"/>
+<text x="344" y="869" font-size="15" font-weight="400" fill="#6b8588" text-anchor="start">Ask, filter or change the campaign…  e.g. “only GREAT condition, sorted by price”</text>
+<rect x="1320" y="840" width="96" height="46" rx="6" fill="#002f34"/>
+<text x="1368.0" y="868.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Send</text>
+</svg>

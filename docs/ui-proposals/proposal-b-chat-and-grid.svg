@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#f2f4f5"/>
+<rect x="0" y="0" width="76" height="900" rx="0" fill="#002f34"/>
+<rect x="16" y="16" width="44" height="44" rx="8" fill="#23e5db"/>
+<text x="38" y="44" font-size="16" font-weight="800" fill="#002f34" text-anchor="middle">ot</text>
+<rect x="16" y="72" width="44" height="44" rx="8" fill="#002f34" stroke="#23e5db" stroke-width="2"/>
+<text x="38" y="102" font-size="24" font-weight="400" fill="#23e5db" text-anchor="middle">+</text>
+<rect x="16" y="128" width="44" height="44" rx="8" fill="#0b4a50" stroke="#23e5db" stroke-width="2"/>
+<text x="38" y="155" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">TV</text>
+<rect x="16" y="184" width="44" height="44" rx="8" fill="#0b4a50"/>
+<text x="38" y="211" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">PS5</text>
+<rect x="16" y="240" width="44" height="44" rx="8" fill="#0b4a50"/>
+<text x="38" y="267" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">iPh</text>
+<circle cx="38" cy="876" r="6" fill="#3ad17a"/>
+<rect x="76" y="0" width="440" height="900" rx="0" fill="#fff"/>
+<rect x="516" y="0" width="1" height="900" rx="0" fill="#d8dfe0"/>
+<text x="96" y="34" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">Xiaomi TV 55" · Coimbra</text>
+<text x="96" y="54" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Discount · ceiling 300€ · running</text>
+<rect x="76" y="70" width="440" height="1" rx="0" fill="#d8dfe0"/>
+<rect x="96" y="90" width="380" height="64" rx="12" fill="#f2f4f5"/>
+<text x="110" y="116" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">New since this morning: 2 listings and 1 price</text>
+<text x="110" y="136" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">drop (TV Xiaomi A2: 260€ → 235€).</text>
+<rect x="256" y="168" width="240" height="42" rx="12" fill="#002f34"/>
+<text x="272" y="195" font-size="14" font-weight="400" fill="#fff" text-anchor="start">Draft a message for the A2</text>
+<rect x="96" y="224" width="400" height="236" rx="12" fill="#f2f4f5"/>
+<text x="110" y="248" font-size="12" font-weight="400" fill="#406367" text-anchor="start">P 235€ · M 238€ · C 300€ → min(199, 214) ≥ floor 176</text>
+<text x="110" y="266" font-size="12" font-weight="700" fill="#406367" text-anchor="start">→ rounded 190€</text>
+<rect x="110" y="278" width="372" height="70" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="122" y="302" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">Boa tarde, ainda tem a TV Xiaomi A2? Aceitaria</text>
+<text x="122" y="320" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">190€? Posso ir buscar a Coimbra.</text>
+<text x="122" y="338" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">Cumprimentos, Gonçalo Gouveia</text>
+<text x="110" y="370" font-size="12" font-weight="400" fill="#406367" text-anchor="start">79 / 160 characters · nothing is sent without your OK</text>
+<rect x="110" y="388" width="110" height="40" rx="6" fill="#002f34"/>
+<text x="165.0" y="413.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Send (OK)</text>
+<rect x="228" y="388" width="70" height="40" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="263.0" y="413.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Edit</text>
+<rect x="306" y="388" width="84" height="40" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="348.0" y="413.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Cancel</text>
+<text x="96" y="486" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Queue: next message allowed in 1:42 (one every 2 min)</text>
+<rect x="76" y="826" width="440" height="1" rx="0" fill="#d8dfe0"/>
+<rect x="96" y="840" width="320" height="44" rx="6" fill="#fff" stroke="#002f34" stroke-width="2"/>
+<text x="110" y="867" font-size="14" font-weight="400" fill="#6b8588" text-anchor="start">Ask or filter…</text>
+<rect x="424" y="840" width="72" height="44" rx="6" fill="#002f34"/>
+<text x="460.0" y="867.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Send</text>
+<text x="540" y="50" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">7 opportunities</text>
+<rect x="700" y="30" width="83.2" height="32" rx="16" fill="#23e5db"/>
+<text x="712" y="51" font-size="13" font-weight="700" fill="#002f34" text-anchor="start">150–300€</text>
+<rect x="791.2" y="30" width="68.4" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="803.2" y="51" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">URGENT</text>
+<rect x="867.6" y="30" width="46.2" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="879.6" y="51" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">NEW</text>
+<rect x="921.8000000000001" y="30" width="61.0" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="933.8000000000001" y="51" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">GREAT</text>
+<rect x="990.8000000000001" y="30" width="120.2" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1002.8000000000001" y="51" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Below average</text>
+<rect x="1119.0" y="30" width="135.0" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1131.0" y="51" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Coimbra + 10 km</text>
+<rect x="540.0" y="84" width="281.3333333333333" height="256" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="540.0" y="84" width="281.3333333333333" height="120" rx="8" fill="#dce6e7"/>
+<text x="680.6666666666666" y="148" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="552.0" y="230" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">Xiaomi Mi TV P1 55" 4K</text>
+<text x="552.0" y="260" font-size="20" font-weight="800" fill="#002f34" text-anchor="start">210 €</text>
+<text x="552.0" y="282" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Eiras, Coimbra · today</text>
+<rect x="552.0" y="296" width="42" height="22" rx="4" fill="#e3f7ee"/>
+<text x="559.0" y="311" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">-12%</text>
+<rect x="600.0" y="296" width="56" height="22" rx="4" fill="#ffe9d6"/>
+<text x="607.0" y="311" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">URGENT</text>
+<rect x="837.3333333333333" y="84" width="281.3333333333333" height="256" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="837.3333333333333" y="84" width="281.3333333333333" height="120" rx="8" fill="#dce6e7"/>
+<text x="977.9999999999999" y="148" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="849.3333333333333" y="230" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">TV Xiaomi A2 55" como nova</text>
+<text x="849.3333333333333" y="260" font-size="20" font-weight="800" fill="#002f34" text-anchor="start">235 €</text>
+<text x="849.3333333333333" y="282" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Sto. António dos Olivais</text>
+<rect x="849.3333333333333" y="296" width="35" height="22" rx="4" fill="#e3f7ee"/>
+<text x="856.3333333333333" y="311" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">-1%</text>
+<rect x="890.3333333333333" y="296" width="140" height="22" rx="4" fill="#ffe9d6"/>
+<text x="897.3333333333333" y="311" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">GREAT · price drop</text>
+<rect x="1134.6666666666665" y="84" width="281.3333333333333" height="256" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="1134.6666666666665" y="84" width="281.3333333333333" height="120" rx="8" fill="#dce6e7"/>
+<text x="1275.3333333333333" y="148" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="1146.6666666666665" y="230" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">Xiaomi TV Q1E 55" QLED</text>
+<text x="1146.6666666666665" y="260" font-size="20" font-weight="800" fill="#002f34" text-anchor="start">245 €</text>
+<text x="1146.6666666666665" y="282" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Coimbra (Sé Nova)</text>
+<rect x="1146.6666666666665" y="296" width="35" height="22" rx="4" fill="#e3f7ee"/>
+<text x="1153.6666666666665" y="311" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">+3%</text>
+<rect x="1187.6666666666665" y="296" width="49" height="22" rx="4" fill="#ffe9d6"/>
+<text x="1194.6666666666665" y="311" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">FIXED</text>
+<rect x="540.0" y="356" width="281.3333333333333" height="256" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="540.0" y="356" width="281.3333333333333" height="120" rx="8" fill="#dce6e7"/>
+<text x="680.6666666666666" y="420" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="552.0" y="502" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">Xiaomi TV A Pro 55" selada</text>
+<text x="552.0" y="532" font-size="20" font-weight="800" fill="#002f34" text-anchor="start">290 €</text>
+<text x="552.0" y="554" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Condeixa · 8 km</text>
+<rect x="552.0" y="568" width="42" height="22" rx="4" fill="#e3f7ee"/>
+<text x="559.0" y="583" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">+22%</text>
+<rect x="600.0" y="568" width="35" height="22" rx="4" fill="#ffe9d6"/>
+<text x="607.0" y="583" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">NEW</text>
+<rect x="837.3333333333333" y="356" width="281.3333333333333" height="256" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="837.3333333333333" y="356" width="281.3333333333333" height="120" rx="8" fill="#dce6e7"/>
+<text x="977.9999999999999" y="420" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="849.3333333333333" y="502" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">Smart TV Xiaomi 55" 2023</text>
+<text x="849.3333333333333" y="532" font-size="20" font-weight="800" fill="#002f34" text-anchor="start">190 €</text>
+<text x="849.3333333333333" y="554" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Taveiro, Coimbra</text>
+<rect x="849.3333333333333" y="568" width="42" height="22" rx="4" fill="#e3f7ee"/>
+<text x="856.3333333333333" y="583" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">-20%</text>
+<rect x="897.3333333333333" y="568" width="49" height="22" rx="4" fill="#ffe9d6"/>
+<text x="904.3333333333333" y="583" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">GREAT</text>
+<rect x="1134.6666666666665" y="356" width="281.3333333333333" height="256" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<rect x="1134.6666666666665" y="356" width="281.3333333333333" height="120" rx="8" fill="#dce6e7"/>
+<text x="1275.3333333333333" y="420" font-size="12" font-weight="400" fill="#5c7a7d" text-anchor="middle">photo</text>
+<text x="1146.6666666666665" y="502" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">Xiaomi P1E 55" com comando</text>
+<text x="1146.6666666666665" y="532" font-size="20" font-weight="800" fill="#002f34" text-anchor="start">220 €</text>
+<text x="1146.6666666666665" y="554" font-size="12" font-weight="400" fill="#406367" text-anchor="start">Pedrulha, Coimbra</text>
+<rect x="1146.6666666666665" y="568" width="35" height="22" rx="4" fill="#e3f7ee"/>
+<text x="1153.6666666666665" y="583" font-size="12" font-weight="700" fill="#0b6b3a" text-anchor="start">-8%</text>
+<rect x="1187.6666666666665" y="568" width="21" height="22" rx="4" fill="#ffe9d6"/>
+<text x="1194.6666666666665" y="583" font-size="12" font-weight="700" fill="#8a3b00" text-anchor="start">—</text>
+</svg>

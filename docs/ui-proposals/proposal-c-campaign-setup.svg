@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#f2f4f5"/>
+<rect x="0" y="0" width="1440" height="64" rx="0" fill="#002f34"/>
+<text x="28" y="40" font-size="22" font-weight="800" fill="#fff" text-anchor="start">olx-tracker</text>
+<text x="166" y="40" font-size="11" font-weight="400" fill="#b9d3d6" text-anchor="start">unofficial · not affiliated with OLX</text>
+<text x="1412" y="40" font-size="14" font-weight="700" fill="#23e5db" text-anchor="end">← Campaigns</text>
+<rect x="28" y="92" width="916" height="780" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="50" y="128" font-size="18" font-weight="800" fill="#002f34" text-anchor="start">New campaign</text>
+<rect x="28" y="148" width="916" height="1" rx="0" fill="#d8dfe0"/>
+<rect x="364" y="170" width="560" height="42" rx="12" fill="#002f34"/>
+<text x="380" y="200" font-size="15" font-weight="400" fill="#fff" text-anchor="start">I want a Xiaomi 55" TV in Coimbra, under 300€. I can pick it up.</text>
+<rect x="50" y="226" width="640" height="64" rx="12" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="66" y="256" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Got it. Do you want to negotiate a discount and wait,</text>
+<text x="66" y="278" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">or close a deal fast at a price you'd pay now?</text>
+<rect x="50" y="304" width="200" height="44" rx="6" fill="#23e5db" stroke="#002f34" stroke-width="2"/>
+<text x="150" y="331" font-size="14" font-weight="700" fill="#002f34" text-anchor="middle">Discount, I can wait</text>
+<rect x="260" y="304" width="180" height="44" rx="6" fill="#fff" stroke="#002f34" stroke-width="2"/>
+<text x="350" y="331" font-size="14" font-weight="700" fill="#002f34" text-anchor="middle">Deal, close fast</text>
+<rect x="50" y="364" width="640" height="64" rx="12" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="66" y="394" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Any model in particular? Right now “xiaomi tv 55” around</text>
+<text x="66" y="416" font-size="15" font-weight="400" fill="#002f34" text-anchor="start">Coimbra has 23 listings, average 238€.</text>
+<rect x="50" y="442" width="127.60000000000001" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="62" y="463" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Any Xiaomi 55"</text>
+<rect x="185.60000000000002" y="442" width="112.80000000000001" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="197.60000000000002" y="463" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Xiaomi TV A2</text>
+<rect x="306.40000000000003" y="442" width="112.80000000000001" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="318.40000000000003" y="463" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Xiaomi TV P1</text>
+<rect x="427.20000000000005" y="442" width="172.0" height="32" rx="16" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="439.20000000000005" y="463" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Xiaomi TV Q1E (QLED)</text>
+<rect x="28" y="800" width="916" height="1" rx="0" fill="#d8dfe0"/>
+<rect x="50" y="814" width="760" height="46" rx="6" fill="#fff" stroke="#002f34" stroke-width="2"/>
+<text x="66" y="843" font-size="15" font-weight="400" fill="#6b8588" text-anchor="start">Answer or describe what you want…</text>
+<rect x="822" y="814" width="100" height="46" rx="6" fill="#002f34"/>
+<text x="872.0" y="842.0" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Send</text>
+<rect x="972" y="92" width="440" height="540" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="994" y="124" font-size="12" font-weight="700" fill="#406367" text-anchor="start">CAMPAIGN SUMMARY · DRAFT</text>
+<text x="994" y="158" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Product</text>
+<text x="1114" y="158" font-size="14" font-weight="700" fill="#002f34" text-anchor="start">Xiaomi TV 55"</text>
+<text x="994" y="186" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Search</text>
+<text x="1114" y="186" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">“xiaomi tv 55”</text>
+<text x="994" y="214" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Price range</text>
+<text x="1114" y="214" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">150–300€ (sent to OLX)</text>
+<text x="994" y="242" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Place</text>
+<text x="1114" y="242" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">Coimbra district</text>
+<text x="994" y="270" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Intent</text>
+<text x="1114" y="270" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">Discount (olx-negotiate)</text>
+<text x="994" y="298" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Ceiling</text>
+<text x="1114" y="298" font-size="14" font-weight="700" fill="#002f34" text-anchor="start">300€</text>
+<text x="994" y="326" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Pickup</text>
+<text x="1114" y="326" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">Yes, in Coimbra</text>
+<text x="994" y="354" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Check every</text>
+<text x="1114" y="354" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">15 min</text>
+<text x="994" y="382" font-size="14" font-weight="400" fill="#406367" text-anchor="start">Notify</text>
+<text x="1114" y="382" font-size="14" font-weight="400" fill="#002f34" text-anchor="start">In app · Google Chat</text>
+<rect x="994" y="400" width="396" height="42" rx="6" fill="#e8fbfa"/>
+<text x="1006" y="426" font-size="12" font-weight="400" fill="#002f34" text-anchor="start">Matches now: 23 listings · 7 below avg · 3 URGENT · 2 FIXED</text>
+<rect x="994" y="456" width="396" height="48" rx="6" fill="#002f34"/>
+<text x="1192.0" y="485.0" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">Launch campaign</text>
+<rect x="994" y="514" width="396" height="40" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1192.0" y="539.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Save as draft</text>
+<rect x="972" y="648" width="440" height="120" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<text x="994" y="676" font-size="14" font-weight="700" fill="#002f34" text-anchor="start">How messages work</text>
+<text x="994" y="700" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">Drafts are shown for your OK, one per ad, at most one</text>
+<text x="994" y="720" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">every 2 minutes. No automatic replies: after the first</text>
+<text x="994" y="740" font-size="13" font-weight="400" fill="#002f34" text-anchor="start">message the chat is yours on OLX.</text>
+<rect x="972" y="784" width="440" height="64" rx="8" fill="#fff" stroke="#d8dfe0" stroke-width="1"/>
+<circle cx="996" cy="816" r="5" fill="#3ad17a"/>
+<text x="1010" y="821" font-size="14" font-weight="600" fill="#002f34" text-anchor="start">OLX connected</text>
+<rect x="1290" y="798" width="104" height="36" rx="6" fill="#fff" stroke="#b5c4c6" stroke-width="1"/>
+<text x="1342.0" y="821.0" font-size="14" font-weight="600" fill="#002f34" text-anchor="middle">Disconnect</text>
+</svg>
