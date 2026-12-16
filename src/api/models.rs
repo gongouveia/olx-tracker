@@ -7,6 +7,29 @@ pub struct SearchResponse {
     pub data: Vec<OfferData>,
     #[serde(default)]
     pub metadata: SearchMetadata,
+    /// OLX's paging links; `next` is absent on the last page
+    #[serde(default)]
+    pub links: Option<SearchLinks>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SearchLinks {
+    #[serde(default)]
+    pub next: Option<SearchLink>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchLink {
+    pub href: String,
+}
+
+/// Positions of promoted and organic offers in a page's `data`
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SearchSource {
+    #[serde(default)]
+    pub promoted: Vec<usize>,
+    #[serde(default)]
+    pub organic: Vec<usize>,
 }
 
 /// Response from location autocomplete API
@@ -35,6 +58,8 @@ pub struct SearchMetadata {
     pub total_elements: Option<i64>,
     #[serde(default)]
     pub visible_total_count: Option<i64>,
+    #[serde(default)]
+    pub source: Option<SearchSource>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,0 +1,74 @@
+<section id="opportunities" class="opportunities"
+  hx-get="/campaigns/{{ view.campaign_id }}/opportunities?{{ view.refresh_query }}"
+  hx-trigger="every 30s {{ view.poll_guard }}"
+  hx-swap="outerHTML">
+  <form class="filters" hx-get="/campaigns/{{ view.campaign_id }}/opportunities" hx-target="#opportunities" hx-swap="outerHTML" hx-trigger="change">
+    {% for chip in view.chips %}
+    {% if chip.active %}<input type="hidden" name="{{ chip.key }}" value="1">{% endif %}
+    {% endfor %}
+    <span class="chip-row">
+      {% for chip in view.chips %}
+      <button type="button" class="chip{% if chip.active %} on{% endif %}" hx-get="{{ chip.href }}" hx-target="#opportunities" hx-swap="outerHTML">{{ chip.label }}</button>
+      {% endfor %}
+    </span>
+    <label>From <input type="number" name="min_price" value="{{ view.min_price }}" min="0"></label>
+    <label>To <input type="number" name="max_price" value="{{ view.max_price }}" min="0"></label>
+    <label>Sort
+      <select name="sort">
+        {% for sort in view.sorts %}
+        <option value="{{ sort.key }}"{% if sort.selected %} selected{% endif %}>{{ sort.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </form>
+  <p class="muted">{{ view.summary_line }} · {{ view.average_line }}</p>
+  {% if view.cards.is_empty() %}
+  <p class="empty">{{ view.empty_line }}</p>
+  {% endif %}
+  <div class="cards">
+    {% for card in view.cards %}
+    <article class="card" id="card-{{ card.listing_id }}">
+      <div class="photo" aria-hidden="true">no photo</div>
+      <div class="body">
+        <div class="title-row">
+          <a href="{{ card.url }}" target="_blank" rel="noopener noreferrer">{{ card.title }}</a>
+          <span class="price">{{ card.price }}</span>
+        </div>
+        <div class="meta">{{ card.meta }}</div>
+        <div class="chips">
+          {% if let Some(versus) = card.versus %}
+          <span class="tag{% if versus.below %} good{% endif %}">{{ versus.text }}</span>
+          {% endif %}
+          {% for flag in card.flags %}
+          <span class="tag flag">{{ flag }}</span>
+          {% endfor %}
+          {% if card.sent %}
+          <span class="tag good">Sent</span>
+          {% endif %}
+        </div>
+        <p class="reason">{{ card.reason }}</p>
+        <div class="actions" id="actions-{{ card.listing_id }}">
+          <button type="button" class="primary" hx-post="/campaigns/{{ view.campaign_id }}/listings/{{ card.listing_id }}/draft" hx-target="#draft-{{ card.listing_id }}" hx-swap="innerHTML">Draft message</button>
+          <button type="button" class="secondary" hx-post="/campaigns/{{ view.campaign_id }}/listings/{{ card.listing_id }}/skip" hx-target="#card-{{ card.listing_id }}" hx-swap="outerHTML">Skip</button>
+          <button type="button" class="danger" title="Hide this listing in every campaign" hx-post="/campaigns/{{ view.campaign_id }}/listings/{{ card.listing_id }}/delete" hx-target="#card-{{ card.listing_id }}" hx-swap="outerHTML" hx-confirm="Delete this listing? It will not appear again in any campaign until you restore it.">Delete</button>
+          <button type="button" class="secondary" hx-post="/campaigns/{{ view.campaign_id }}/listings/{{ card.listing_id }}/bought" hx-target="#actions-{{ card.listing_id }}" hx-swap="innerHTML">Mark bought</button>
+        </div>
+        <div id="draft-{{ card.listing_id }}" class="draft-slot"></div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% if !view.hidden.is_empty() %}
+  <details class="hidden-list">
+    <summary>Deleted listings ({{ view.hidden.len() }}), hidden in every campaign</summary>
+    <ul>
+      {% for item in view.hidden %}
+      <li id="hidden-{{ item.listing_id }}">
+        <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+        <button type="button" class="secondary" hx-post="/campaigns/{{ view.campaign_id }}/hidden/{{ item.listing_id }}/restore" hx-target="#hidden-{{ item.listing_id }}" hx-swap="outerHTML">Restore</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>

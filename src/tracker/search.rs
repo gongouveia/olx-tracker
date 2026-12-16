@@ -58,6 +58,8 @@ impl<'a, C: SearchClient + ?Sized> SearchTracker<'a, C> {
             city_id,
             radius_km: search.radius_km,
             category_id: search.category_id,
+            min_price: search.min_price,
+            max_price: search.max_price,
             sort,
             offset: 0,
             limit: 50,
@@ -187,11 +189,16 @@ mod tests {
     struct MockClient {
         offers: Vec<OfferData>,
         delay: Duration,
+        price_range: std::sync::Mutex<Option<(Option<f64>, Option<f64>)>>,
     }
 
     impl MockClient {
         fn new(offers: Vec<OfferData>) -> Self {
-            Self { offers, delay: Duration::from_millis(0) }
+            Self {
+                offers,
+                delay: Duration::from_millis(0),
+                price_range: std::sync::Mutex::default(),
+            }
         }
     }
 
@@ -206,9 +213,10 @@ mod tests {
 
         async fn search_all(
             &self,
-            _params: &SearchParams,
+            params: &SearchParams,
             _max_results: i32,
         ) -> Result<Vec<OfferData>> {
+            *self.price_range.lock().unwrap() = Some((params.min_price, params.max_price));
             Ok(self.offers.clone())
         }
 
@@ -395,6 +403,7 @@ mod tests {
         // Only the phone in price range should be added
         assert_eq!(result.new_listings.len(), 1);
         assert_eq!(result.new_listings[0].price, Some(150.0));
+        assert_eq!(*client.price_range.lock().unwrap(), Some((Some(100.0), Some(200.0))));
     }
 
     // Mock client with city lookup

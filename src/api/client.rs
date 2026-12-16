@@ -1,11 +1,10 @@
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
-use fake_user_agent::get_rua;
 use reqwest::header::{
-    ACCEPT, ACCEPT_ENCODING, ACCEPT_LANGUAGE, AUTHORIZATION, CACHE_CONTROL, CONNECTION, HOST,
-    HeaderMap, HeaderValue, REFERER, RETRY_AFTER,
+    ACCEPT, ACCEPT_LANGUAGE, AUTHORIZATION, HeaderMap, HeaderValue, RETRY_AFTER,
 };
 use reqwest::{Client, Proxy, RequestBuilder, Response, StatusCode};
+use std::collections::HashSet;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -235,6 +234,31 @@ impl FromStr for SortOrder {
     }
 }
 
+/// Offset of the next page, or `None` when there is no next page.
+///
+/// Uses OLX's `links.next` when the response has links; without them (a replayed or test
+/// response) it advances by the page's organic offers, the ones not listed as promoted.
+fn next_offset(response: &SearchResponse, offset: i32) -> Option<i32> {
+    if let Some(links) = &response.links {
+        return links.next.as_ref().and_then(|link| offset_from_href(&link.href));
+    }
+    let promoted = response.metadata.source.as_ref().map_or(0, |source| source.promoted.len());
+    let organic = response.data.len().saturating_sub(promoted);
+    if organic == 0 {
+        return None;
+    }
+    let next = offset.checked_add(i32::try_from(organic).ok()?)?;
+    match response.metadata.total_elements {
+        Some(total) if i64::from(next) >= total => None,
+        _ => Some(next),
+    }
+}
+
+fn offset_from_href(href: &str) -> Option<i32> {
+    let url = reqwest::Url::parse(href).ok()?;
+    url.query_pairs().find(|(key, _)| key == "offset").and_then(|(_, value)| value.parse().ok())
+}
+
 #[derive(Debug)]
 pub struct OlxClient {
     client: Client,
@@ -250,6 +274,10 @@ pub struct SearchParams {
     pub city_id: Option<i64>,
     pub radius_km: Option<i32>,
     pub category_id: Option<i64>,
+    /// Sent as `filter_float_price:from`
+    pub min_price: Option<f64>,
+    /// Sent as `filter_float_price:to`
+    pub max_price: Option<f64>,
     pub sort: SortOrder,
     pub offset: i32,
     pub limit: i32,
@@ -262,6 +290,8 @@ impl Default for SearchParams {
             city_id: None,
             radius_km: None,
             category_id: None,
+            min_price: None,
+            max_price: None,
             sort: SortOrder::default(),
             offset: 0,
             limit: 50,
@@ -271,45 +301,18 @@ impl Default for SearchParams {
 
 impl OlxClient {
     pub fn new(config: &Config) -> Result<Self> {
-        let user_agent = if config.api.user_agent.contains("Mozilla") {
-            config.api.user_agent.clone()
-        } else {
-            get_rua().to_string()
-        };
+        let user_agent = &config.api.user_agent;
 
         let mut headers = HeaderMap::new();
-        headers.insert(ACCEPT, HeaderValue::from_static("application/json, text/plain, */*"));
-        headers.insert(ACCEPT_LANGUAGE, HeaderValue::from_static("en-US,en;q=0.9,pt;q=0.8"));
-        headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate, br"));
-        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-        headers.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        headers.insert(ACCEPT_LANGUAGE, HeaderValue::from_static("pt-PT,pt;q=0.9,en;q=0.8"));
 
-        let host = config
-            .api
-            .get_base_url()
-            .trim_start_matches("https://")
-            .trim_start_matches("http://")
-            .split('/')
-            .next()
-            .unwrap_or("www.olx.pt");
-        if let Ok(host_value) = HeaderValue::from_str(host) {
-            headers.insert(HOST, host_value);
-        }
-
-        let referer = format!("https://{host}/");
-        if let Ok(referer_value) = HeaderValue::from_str(&referer) {
-            headers.insert(REFERER, referer_value);
-        }
-
-        headers.insert("Sec-Fetch-Dest", HeaderValue::from_static("empty"));
-        headers.insert("Sec-Fetch-Mode", HeaderValue::from_static("cors"));
-        headers.insert("Sec-Fetch-Site", HeaderValue::from_static("same-origin"));
-        headers.insert("Sec-CH-UA-Mobile", HeaderValue::from_static("?0"));
-        headers.insert("Sec-CH-UA-Platform", HeaderValue::from_static("\"macOS\""));
-
+        // OLX's CDN answers 403 to rustls over HTTP/2 but serves the same request over
+        // HTTP/1.1, which costs nothing noticeable at one request per page (#33)
         let mut client_builder = Client::builder()
-            .user_agent(&user_agent)
+            .user_agent(user_agent)
             .default_headers(headers)
+            .http1_only()
             .timeout(Duration::from_secs(30))
             .gzip(true)
             .brotli(true);
@@ -411,6 +414,14 @@ impl OlxClient {
             url.push_str(&format!("&category_id={category}"));
         }
 
+        if let Some(min) = params.min_price {
+            url.push_str(&format!("&filter_float_price:from={min}"));
+        }
+
+        if let Some(max) = params.max_price {
+            url.push_str(&format!("&filter_float_price:to={max}"));
+        }
+
         debug!("Searching OLX: {}", url);
 
         let build_request = || {
@@ -444,42 +455,46 @@ impl OlxClient {
         Ok(result)
     }
 
+    /// Fetches pages until `max_results` unique offers are collected or OLX has no more.
+    ///
+    /// The next offset comes from OLX's `links.next`: a page holds about 50 organic offers plus
+    /// promoted ones, and OLX advances by the organic count, so neither the page length nor
+    /// `limit` gives the right offset (#34). Offers are deduplicated by id, because promoted
+    /// offers also show up in their organic position on another page.
     pub async fn search_all(
         &self,
         params: &SearchParams,
         max_results: i32,
     ) -> Result<Vec<OfferData>> {
+        let max_results = usize::try_from(max_results).unwrap_or(0);
         let mut all_results = Vec::new();
+        let mut seen = HashSet::new();
         let mut offset = 0;
         let limit = params.limit.min(50);
 
         loop {
-            let search_params = SearchParams {
-                query: params.query.clone(),
-                city_id: params.city_id,
-                radius_km: params.radius_km,
-                category_id: params.category_id,
-                sort: params.sort,
-                offset,
-                limit,
-            };
-
+            let search_params = SearchParams { offset, limit, ..params.clone() };
             let response = self.search(&search_params).await?;
-            let count = response.data.len();
-            all_results.extend(response.data);
+            let next = next_offset(&response, offset);
 
-            offset += count as i32;
+            let before = all_results.len();
+            for offer in response.data {
+                if seen.insert(offer.id) {
+                    all_results.push(offer);
+                }
+            }
+            let added = all_results.len() - before;
 
-            // Stop if we've reached max results or no more results
-            if count == 0 || all_results.len() as i32 >= max_results {
+            let Some(next) = next else { break };
+            if added == 0 || all_results.len() >= max_results || next <= offset {
                 break;
             }
+            offset = next;
 
             tokio::time::sleep(self.request_delay).await;
         }
 
-        // Truncate to max results
-        all_results.truncate(max_results as usize);
+        all_results.truncate(max_results);
         Ok(all_results)
     }
 
@@ -518,7 +533,7 @@ mod tests {
         ApiConfig, AuthConfig, DatabaseConfig, DealConfig, NotificationConfig, OlxCountry,
         ProxyConfig,
     };
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn make_retry_client(server: &MockServer, max_retries: u32) -> OlxClient {
@@ -824,14 +839,22 @@ mod tests {
         assert_eq!(SortOrder::Relevance.as_api_param(), "relevance:desc");
     }
 
-    #[test]
-    fn test_olx_client_new_with_custom_user_agent() {
-        let mut config = make_test_config("http://test.com".to_string());
-        config.api.user_agent = "CustomBot/1.0".to_string(); // Non-Mozilla user agent
+    #[tokio::test]
+    async fn test_requests_send_the_configured_user_agent() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": []})))
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        config.api.user_agent = "olx-tracker/test".to_string();
+        let client = OlxClient::new(&config).unwrap();
 
-        // Should trigger fake_user_agent generation for a non-browser user agent
-        let client = OlxClient::new(&config);
-        assert!(client.is_ok());
+        client.search(&search_params()).await.unwrap();
+
+        let requests = mock_server.received_requests().await.unwrap();
+        assert_eq!(requests[0].headers.get("user-agent").unwrap(), "olx-tracker/test");
     }
 
     #[tokio::test]
@@ -867,6 +890,85 @@ mod tests {
 
         let result = client.search(&params).await;
         assert!(result.is_ok());
+    }
+
+    async fn price_range_query(min_price: Option<f64>, max_price: Option<f64>) -> String {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [],
+                "metadata": {}
+            })))
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        let client = OlxClient::new(&config).unwrap();
+        let params = SearchParams { min_price, max_price, ..search_params() };
+        client.search(&params).await.unwrap();
+        let requests = mock_server.received_requests().await.unwrap();
+        requests[0].url.query().unwrap_or_default().to_string()
+    }
+
+    #[tokio::test]
+    async fn test_search_sends_price_range() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/offers"))
+            .and(query_param("filter_float_price:from", "300"))
+            .and(query_param("filter_float_price:to", "400.5"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [],
+                "metadata": {}
+            })))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        let client = OlxClient::new(&config).unwrap();
+        let params =
+            SearchParams { min_price: Some(300.0), max_price: Some(400.5), ..search_params() };
+        assert!(client.search(&params).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_search_sends_only_the_set_price_limit() {
+        let min_only = price_range_query(Some(300.0), None).await;
+        assert!(min_only.contains("filter_float_price:from=300"));
+        assert!(!min_only.contains("filter_float_price:to"));
+
+        let max_only = price_range_query(None, Some(400.0)).await;
+        assert!(max_only.contains("filter_float_price:to=400"));
+        assert!(!max_only.contains("filter_float_price:from"));
+    }
+
+    #[tokio::test]
+    async fn test_search_without_price_range_sends_no_price_params() {
+        let query = price_range_query(None, None).await;
+        assert!(!query.contains("filter_float_price:from"), "{query}");
+        assert!(!query.contains("filter_float_price:to"), "{query}");
+    }
+
+    #[tokio::test]
+    async fn test_search_all_keeps_price_range_on_every_page() {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(query_param("filter_float_price:from", "100"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [{"id": 1, "title": "A", "url": "https://www.olx.pt/d/a", "params": []}],
+                "metadata": {}
+            })))
+            .expect(2)
+            .mount(&mock_server)
+            .await;
+        let mut config = make_test_config(mock_server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
+        let client = OlxClient::new(&config).unwrap();
+        let params = SearchParams { min_price: Some(100.0), ..search_params() };
+        let offers = client.search_all(&params, 2).await.unwrap();
+        // Both pages return the same offer: it is kept once, and paging stops there
+        assert_eq!(offers.len(), 1);
     }
 
     #[tokio::test]
@@ -1144,5 +1246,129 @@ mod tests {
 
         assert_eq!(location.unwrap().city.id, Some(13));
         assert_eq!(request_count(&server).await, 2);
+    }
+
+    fn offers_json(ids: &[i64]) -> Vec<serde_json::Value> {
+        ids.iter()
+            .map(|id| {
+                serde_json::json!({
+                    "id": id, "title": format!("Offer {id}"),
+                    "url": format!("https://www.olx.pt/d/{id}"), "params": []
+                })
+            })
+            .collect()
+    }
+
+    /// A page as OLX returns it: promoted offers first, then organic ones, and `links.next`
+    /// pointing at the next offset unless this is the last page
+    fn olx_page(promoted: &[i64], organic: &[i64], next: Option<i32>) -> serde_json::Value {
+        let mut data = offers_json(promoted);
+        data.extend(offers_json(organic));
+        let links = next.map_or_else(
+            || serde_json::json!({}),
+            |offset| {
+                serde_json::json!({"next": {"href": format!(
+                    "https://www.olx.pt/api/v1/offers?query=test&offset={offset}&limit=50"
+                )}})
+            },
+        );
+        serde_json::json!({
+            "data": data,
+            "metadata": {
+                "total_elements": 1000,
+                "source": {"promoted": (0..promoted.len()).collect::<Vec<_>>()}
+            },
+            "links": links
+        })
+    }
+
+    async fn mount_page(server: &MockServer, offset: &str, body: serde_json::Value) {
+        Mock::given(method("GET"))
+            .and(query_param("offset", offset))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(server)
+            .await;
+    }
+
+    fn paging_client(server: &MockServer) -> OlxClient {
+        let mut config = make_test_config(server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", server.uri()));
+        OlxClient::new(&config).unwrap()
+    }
+
+    fn ids(offers: &[OfferData]) -> Vec<i64> {
+        offers.iter().map(|offer| offer.id).collect()
+    }
+
+    #[tokio::test]
+    async fn test_search_all_follows_links_next_and_drops_duplicates() {
+        let server = MockServer::start().await;
+        // Page 1: 3 promoted + 50 organic; OLX says the next page starts at 50, not 53
+        let page1_organic: Vec<i64> = (1..=50).collect();
+        mount_page(&server, "0", olx_page(&[901, 902, 903], &page1_organic, Some(50))).await;
+        // Page 2: promoted 901 again and organic 7 shown as promoted; 49 organic, next is 99
+        let page2_organic: Vec<i64> = (51..=99).collect();
+        mount_page(&server, "50", olx_page(&[901, 7], &page2_organic, Some(99))).await;
+        // Last page: no next link
+        mount_page(&server, "99", olx_page(&[], &[100, 101], None)).await;
+
+        let offers = paging_client(&server).search_all(&search_params(), 500).await.unwrap();
+
+        let mut expected = vec![901, 902, 903];
+        expected.extend(1..=101);
+        assert_eq!(ids(&offers), expected);
+    }
+
+    #[tokio::test]
+    async fn test_search_all_counts_max_results_after_deduplication() {
+        let server = MockServer::start().await;
+        mount_page(&server, "0", olx_page(&[900], &[1, 2], Some(2))).await;
+        mount_page(&server, "2", olx_page(&[900], &[1, 3, 4], Some(5))).await;
+
+        let offers = paging_client(&server).search_all(&search_params(), 4).await.unwrap();
+
+        assert_eq!(ids(&offers), vec![900, 1, 2, 3]);
+    }
+
+    #[tokio::test]
+    async fn test_search_all_without_links_advances_by_organic_offers() {
+        let server = MockServer::start().await;
+        let page = |promoted: &[i64], organic: &[i64]| {
+            let mut body = olx_page(promoted, organic, None);
+            body.as_object_mut().unwrap().remove("links");
+            body
+        };
+        mount_page(&server, "0", page(&[900], &[1, 2, 3])).await;
+        mount_page(&server, "3", page(&[900], &[4, 5])).await;
+        mount_page(&server, "5", page(&[], &[])).await;
+
+        let offers = paging_client(&server).search_all(&search_params(), 50).await.unwrap();
+
+        assert_eq!(ids(&offers), vec![900, 1, 2, 3, 4, 5]);
+    }
+
+    #[tokio::test]
+    async fn test_search_all_without_links_stops_at_total_elements() {
+        let server = MockServer::start().await;
+        let body = serde_json::json!({
+            "data": offers_json(&[1, 2]),
+            "metadata": {"total_elements": 2}
+        });
+        mount_page(&server, "0", body).await;
+
+        let offers = paging_client(&server).search_all(&search_params(), 50).await.unwrap();
+
+        assert_eq!(ids(&offers), vec![1, 2]);
+    }
+
+    #[test]
+    fn test_offset_from_href() {
+        assert_eq!(
+            offset_from_href("https://www.olx.pt/api/v1/offers?query=ps5&offset=149&limit=50"),
+            Some(149)
+        );
+        assert_eq!(offset_from_href("https://www.olx.pt/api/v1/offers?query=ps5"), None);
+        assert_eq!(offset_from_href("not a url"), None);
     }
 }

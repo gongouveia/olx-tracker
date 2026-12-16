@@ -47,13 +47,15 @@ pub async fn cmd_search(
         city_id,
         radius_km: radius,
         category_id: category,
+        min_price,
+        max_price,
         sort: sort_order,
         offset: 0,
         limit: 50,
     };
 
-    // Fetch more results to account for filtering
-    let fetch_count = max_results * 3; // Fetch 3x to have enough after filtering
+    // OLX applies the price range; only the local keyword filter needs headroom
+    let fetch_count = if keyword.is_some() { max_results * 3 } else { max_results };
     let all_offers = client.search_all(&params, fetch_count).await?;
 
     // Apply price and keyword filters

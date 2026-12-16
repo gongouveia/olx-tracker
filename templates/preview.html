@@ -1,0 +1,8 @@
+<section id="preview" class="preview">
+  {% if let Some(error) = preview.error %}
+  <p class="notice error">{{ error }}</p>
+  {% else %}
+  <div class="bubble">{{ preview.text }}</div>
+  <p class="muted">{{ preview.count }}/{{ preview.limit }} characters before the sign-off. Sample: a listing asking 210€, offered 190€.</p>
+  {% endif %}
+</section>

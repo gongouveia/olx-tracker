@@ -1,4 +1,5 @@
-//! The OLX access token: reading its expiry, storing it, and capturing it from a login window.
+//! Secret settings kept in `credentials.toml`: the OLX token, the Google Chat webhook URL and the
+//! `OpenRouter` API key.
 
 pub mod jwt;
 pub mod login;

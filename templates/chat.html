@@ -1,0 +1,97 @@
+<section id="chat" class="chat-panel">
+  <header class="chat-head">
+    <span class="avatar" aria-hidden="true">OT</span>
+    <div>
+      <strong>Campaign assistant</strong>
+      <span class="progress">{{ chat.progress }}</span>
+    </div>
+  </header>
+  <div class="chat-log" role="log" aria-live="polite">
+    {% for turn in chat.transcript %}
+    {% if turn.bot %}
+    <div class="row bot">
+      <span class="avatar small" aria-hidden="true">OT</span>
+      <div class="msg bot">{{ turn.text }}</div>
+    </div>
+    {% else %}
+    <form class="row me" hx-post="/chat" hx-target="#chat" hx-swap="outerHTML">
+      {% for param in turn.edit %}<input type="hidden" name="{{ param.name }}" value="{{ param.value }}">{% endfor %}
+      <button type="submit" class="edit" aria-label="Change the answer {{ turn.text }}">Edit</button>
+      <div class="msg me">{{ turn.text }}</div>
+    </form>
+    {% endif %}
+    {% endfor %}
+    {% if let Some(error) = chat.error %}
+    <div class="row bot">
+      <span class="avatar small" aria-hidden="true">OT</span>
+      <div class="msg bot error">{{ error }}</div>
+    </div>
+    {% endif %}
+    {% if let Some(summary) = chat.summary %}
+    <div class="row bot">
+      <span class="avatar small" aria-hidden="true">OT</span>
+      <form class="summary-card" hx-post="/campaigns" hx-target="#chat" hx-swap="outerHTML">
+        <h3>Campaign summary</h3>
+        <dl>
+          <dt>Product</dt><dd>{{ summary.product }}</dd>
+          <dt>Price</dt><dd>{{ summary.price }}</dd>
+          <dt>Place</dt><dd>{{ summary.place }}</dd>
+          <dt>Intent</dt><dd>{{ summary.intent }}</dd>
+          <dt>Ceiling</dt><dd>{{ summary.ceiling }}</dd>
+          <dt>On OLX</dt><dd>{{ summary.count }}</dd>
+        </dl>
+        <input type="hidden" name="product" value="{{ chat.fields.product }}">
+        <input type="hidden" name="price_min" value="{{ chat.fields.price_min }}">
+        <input type="hidden" name="price_max" value="{{ chat.fields.price_max }}">
+        <input type="hidden" name="place" value="{{ chat.fields.place }}">
+        <input type="hidden" name="intent" value="{{ chat.fields.intent }}">
+        <input type="hidden" name="ceiling" value="{{ chat.fields.ceiling }}">
+        <div class="actions">
+          <button type="submit" name="action" value="launch" class="primary">Launch campaign</button>
+          <button type="submit" name="action" value="draft" class="secondary">Save as draft</button>
+        </div>
+        <p class="hint">Launching saves the tracked search and runs one check on OLX. Nothing is sent to any seller. Use Edit on an answer to change it.</p>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% if chat.summary.is_none() %}
+  <div class="chat-input">
+    {% if !chat.replies.is_empty() %}
+    <div class="quick-replies">
+      {% for reply in chat.replies %}
+      <form hx-post="/chat" hx-target="#chat" hx-swap="outerHTML">
+        {% for param in reply.params %}<input type="hidden" name="{{ param.name }}" value="{{ param.value }}">{% endfor %}
+        <button type="submit" class="chip">{{ reply.label }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if chat.step != "intent" %}
+    <form class="composer" hx-post="/chat" hx-target="#chat" hx-swap="outerHTML">
+      <input type="hidden" name="step" value="{{ chat.step }}">
+      {% if chat.editing %}<input type="hidden" name="editing" value="1">{% endif %}
+      {% if chat.step != "product" %}<input type="hidden" name="product" value="{{ chat.fields.product }}">{% endif %}
+      {% if chat.step != "price" %}<input type="hidden" name="price_min" value="{{ chat.fields.price_min }}"><input type="hidden" name="price_max" value="{{ chat.fields.price_max }}">{% endif %}
+      {% if chat.step != "place" %}<input type="hidden" name="place" value="{{ chat.fields.place }}">{% endif %}
+      <input type="hidden" name="intent" value="{{ chat.fields.intent }}">
+      {% if chat.step != "ceiling" %}<input type="hidden" name="ceiling" value="{{ chat.fields.ceiling }}">{% endif %}
+      {% if chat.step == "product" %}
+      <label class="sr-only" for="chat-product">Product model</label>
+      <input id="chat-product" class="grow" type="text" name="product" value="{{ chat.fields.product }}" maxlength="100" placeholder="Type the model, e.g. Xiaomi TV A2 55" required autofocus>
+      {% else if chat.step == "price" %}
+      <label class="money"><span>From</span><input type="number" name="price_min" value="{{ chat.fields.price_min }}" min="0" step="any" inputmode="decimal" placeholder="0" autofocus><span class="unit">€</span></label>
+      <label class="money"><span>To</span><input type="number" name="price_max" value="{{ chat.fields.price_max }}" min="0" step="any" inputmode="decimal" placeholder="any"><span class="unit">€</span></label>
+      {% else if chat.step == "place" %}
+      <label class="sr-only" for="chat-place">Town or area</label>
+      <input id="chat-place" class="grow" type="text" name="place" value="{{ chat.fields.place }}" maxlength="100" placeholder="Type a town or area" autofocus>
+      {% else if chat.step == "ceiling" %}
+      <label class="money"><span>Up to</span><input type="number" name="ceiling" value="{{ chat.fields.ceiling }}" min="1" step="any" inputmode="decimal" placeholder="300"{% if chat.fields.intent == "deal" %} required{% endif %} autofocus><span class="unit">€</span></label>
+      {% endif %}
+      <button type="submit" class="primary send">Send</button>
+    </form>
+    {% endif %}
+    <p class="hint">{{ chat.hint }}</p>
+  </div>
+  {% endif %}
+</section>
