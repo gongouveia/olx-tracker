@@ -348,6 +348,30 @@ pub mod tests {
     }
 
     #[test]
+    fn test_empty_google_chat_clears_it_and_keeps_token() {
+        let (_dir, stores) = temp_stores();
+        stores.credentials.save_access_token(&Secret::new("opaque")).unwrap();
+        save_google_chat(&stores.credentials, CHAT_URL).unwrap();
+
+        let message = save_google_chat(&stores.credentials, "  \n").unwrap();
+
+        assert!(message.starts_with("Cleared"), "{message}");
+        assert!(stores.credentials.google_chat().unwrap().is_none());
+        assert_eq!(stores.credentials.access_token().unwrap().unwrap().expose(), "opaque");
+    }
+
+    #[test]
+    fn test_get_never_prints_the_token() {
+        let (_dir, stores) = temp_stores();
+        stores.credentials.save_access_token(&Secret::new("opaque")).unwrap();
+
+        let err = get_value(&stores, ACCESS_TOKEN_KEY).unwrap_err();
+
+        assert!(err.to_string().contains("never printed"), "{err}");
+        assert!(!err.to_string().contains("opaque"), "{err}");
+    }
+
+    #[test]
     fn test_get_rejects_unknown_key() {
         let (_dir, stores) = temp_stores();
         let err = get_value(&stores, "olx.password").unwrap_err();

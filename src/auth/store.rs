@@ -263,4 +263,27 @@ mod tests {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
     }
+
+    #[test]
+    fn test_file_without_olx_section_has_no_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(CREDENTIALS_FILE);
+        std::fs::write(&path, "[other]\nkey = 1\n").unwrap();
+        assert!(CredentialStore::new(path).access_token().unwrap().is_none());
+    }
+
+    #[test]
+    fn test_google_chat_and_token_are_kept_side_by_side() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CredentialStore::new(dir.path().join(CREDENTIALS_FILE));
+
+        store.save_access_token(&Secret::new("tok")).unwrap();
+        store.set_google_chat(Some(&Secret::new("https://chat/x"))).unwrap();
+        store.save_access_token(&Secret::new("tok2")).unwrap();
+
+        assert_eq!(store.google_chat().unwrap().unwrap().expose(), "https://chat/x");
+        store.set_google_chat(None).unwrap();
+        assert!(store.google_chat().unwrap().is_none());
+        assert_eq!(store.access_token().unwrap().unwrap().expose(), "tok2");
+    }
 }
