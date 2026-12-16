@@ -5,6 +5,7 @@ pub mod db;
 pub mod filters;
 pub mod flags;
 pub mod format;
+pub mod llm;
 pub mod notify;
 pub mod secret;
 pub mod server;

@@ -6,6 +6,7 @@ use tracing_subscriber::EnvFilter;
 
 use olx_tracker::Config;
 use olx_tracker::Database;
+use olx_tracker::api::RetryPolicy;
 use olx_tracker::auth::CredentialStore;
 use olx_tracker::server;
 use olx_tracker::settings::SettingsStore;
@@ -209,9 +210,11 @@ enum Commands {
         format: String,
     },
 
-    /// Store a setting. Settable: `olx.my_address` (town or area for shipping messages; an empty
-    /// value clears it), `olx.google_chat` (Google Chat webhook URL, kept secret; an empty value
-    /// clears it)
+    /// Store a setting. Settable: `olx.my_address` (town or area for shipping messages),
+    /// `olx.google_chat` (Google Chat webhook URL, kept secret), `llm.api_key` (`OpenRouter` API key
+    /// starting with `sk-or-`, kept secret), `llm.provider` (`OpenRouter` prefix such as
+    /// `anthropic` or `openai`), `llm.model` (pin an `OpenRouter` model id). An empty value clears
+    /// any of them; an empty `llm.model` goes back to the provider's cheapest model
     Set {
         /// Setting name, e.g. `olx.my_address`
         key: String,
@@ -220,11 +223,18 @@ enum Commands {
         value: Option<String>,
     },
 
-    /// Print a setting, or nothing when it is unset. Readable: `olx.my_address`.
-    /// Secrets such as `olx.google_chat` are never printed.
+    /// Print a setting, or nothing when it is unset. Readable: `olx.my_address`, `llm.provider`,
+    /// `llm.model` (the pinned model, or the automatic choice marked "(auto, cheapest)").
+    /// Secrets such as `olx.google_chat` and `llm.api_key` are never printed.
     Get {
         /// Setting name, e.g. `olx.my_address`
         key: String,
+    },
+
+    /// Optional AI model through `OpenRouter`
+    Llm {
+        #[command(subcommand)]
+        action: LlmAction,
     },
 
     /// Start HTTP server exposing the CLI actions
@@ -245,6 +255,12 @@ enum Commands {
         #[arg(long, default_value = "60")]
         timeout: u64,
     },
+}
+
+#[derive(Subcommand)]
+enum LlmAction {
+    /// Send one tiny request with the stored key and print the model that answered
+    Test,
 }
 
 #[tokio::main]
@@ -370,7 +386,12 @@ async fn main() -> Result<()> {
             commands::cmd_set(&stores(&cli.config), &key, value)?;
         }
         Commands::Get { key } => {
-            commands::cmd_get(&stores(&cli.config), &key)?;
+            commands::cmd_get(&stores(&cli.config), &key, RetryPolicy::from_config(&config.api))
+                .await?;
+        }
+        Commands::Llm { action: LlmAction::Test } => {
+            commands::cmd_llm_test(&stores(&cli.config), RetryPolicy::from_config(&config.api))
+                .await?;
         }
         Commands::Serve { host, port, api_key, timeout } => {
             server::serve(db_path.to_string(), &config, host, port, api_key, timeout).await?;

@@ -296,6 +296,28 @@ The URL must be `https://chat.googleapis.com/v1/spaces/<SPACE>/messages?key=…&
 Its `key` and `token` let anyone post to the space, so it is saved to `credentials.toml`
 beside the config file (owner-only permissions, gitignored), and `get` refuses to print it.
 
+### AI model (optional, OpenRouter)
+
+Connect one [OpenRouter](https://openrouter.ai) API key to reach Claude, OpenAI and other
+providers through a single API (nothing uses it yet; the chat UI and message drafts will):
+
+```bash
+olx-tracker set llm.api_key               # prompts, so the key stays out of shell history
+olx-tracker set llm.provider anthropic    # or openai, google, mistral, … (an OpenRouter prefix)
+olx-tracker get llm.model                 # e.g. "anthropic/claude-haiku-5.5 (auto, cheapest)"
+olx-tracker set llm.model openai/gpt-5-nano   # optional pin; "" goes back to auto
+olx-tracker llm test                      # one tiny request: prints "Connected: <model>"
+olx-tracker set llm.api_key ""            # disconnects
+```
+
+The key must start with `sk-or-`. It is saved to `credentials.toml` (owner-only, gitignored)
+and `get` refuses to print it; the provider and pinned model go to `settings.toml`.
+Without a pin, the provider's cheapest text chat model is picked from OpenRouter's model
+list (by prompt + completion price, newest on a tie; `:free`, `:batch`, preview, beta and
+experimental variants are skipped). The list is cached for 24 hours in `llm_models.json`
+next to `settings.toml`; if it can't be fetched, a built-in default per provider is used
+(`anthropic/claude-haiku-5.5`, `openai/gpt-5-nano`).
+
 ### Retries
 
 Requests to OLX that fail for transient reasons (timeouts, dropped connections,
