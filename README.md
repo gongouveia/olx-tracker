@@ -273,6 +273,18 @@ environment variable instead:
 | `--proxy` | | `socks5://host:port` or `http://host:port` |
 | `--user-agent` | | Custom user agent, sent as given |
 
+## Negotiating
+
+Two Claude Code skills write the **first message** to a seller, in short, polite, formal
+Portuguese of Portugal, with a price worked out from the asking price, the search's average (`stats`) and your
+ceiling:
+
+- `/olx-negotiate <ad-url> [max-price]` asks if it's available and proposes a lower price.
+- `/olx-settle <ad-url> <max-price>` makes one firm offer to close quickly.
+
+They only open the conversation: replies are yours. Rules and templates are in
+[docs/negotiation.md](docs/negotiation.md).
+
 ## Configuration
 
 Everything lives in the directory you run the tool from, unless you point elsewhere:
