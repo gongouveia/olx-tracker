@@ -223,9 +223,12 @@ mod tests {
         AppState {
             db_path: ":memory:".to_string(),
             config: Config::minimal(),
+            config_path: std::path::PathBuf::from("config.toml"),
             api_key: Some("test_key".into()),
             timeout: std::time::Duration::from_secs(30),
             daemon: Arc::new(tokio::sync::Mutex::new(None)),
+            sender: Arc::new(crate::server::sender::fake::FakeSender::default()),
+            send_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 

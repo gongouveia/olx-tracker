@@ -31,6 +31,7 @@ credentials*
 settings.toml
 llm_models.json
 secrets.*
+.olx-browser-profile/
 *.pem
 *.key
 *.p12

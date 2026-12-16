@@ -141,6 +141,25 @@ olx-tracker serve --port 8080 --api-key "$OLX_API_KEY"
 It binds to `127.0.0.1` by default. Without `--api-key` (or `API_KEY`) no authentication is
 required, so do not expose it beyond your machine without one.
 
+#### Campaign UI (first version)
+
+Open `http://127.0.0.1:8080/` in a browser while `serve` runs. The UI is server-rendered (askama
+templates and htmx, vendored and embedded in the binary; no JavaScript build step). It is
+unofficial and not affiliated with OLX.
+
+- **New campaign** asks, step by step, for the product, price range, place, intent (discount or
+  deal) and ceiling, shows how many listings OLX has right now, and saves a running campaign or a
+  draft. The tracked search runs one check when a campaign is launched.
+- **Opportunities** on a campaign page are filterable with chips (URGENT, NEW, GREAT, below
+  average, hide FIXED), a price range and a sort. The list refreshes every 30 seconds.
+- **Draft message** writes a PT-PT first message with the price rules from the negotiation
+  conventions. Nothing is sent: copy the text and paste it into OLX yourself.
+- **Settings** hold your town or area, radius, pickup and shipping, tone, sign-off and ranked
+  payment methods in `settings.toml`, next to `olx.my_address`.
+
+With `--api-key` set, the UI asks for the key once and keeps it in an HttpOnly, SameSite=Strict
+cookie. The UI refuses cross-site form posts.
+
 ### Notifications
 
 Configure alerts for new listings matching your tracked searches. Webhooks are global options
@@ -317,6 +336,47 @@ list (by prompt + completion price, newest on a tie; `:free`, `:batch`, preview,
 experimental variants are skipped). The list is cached for 24 hours in `llm_models.json`
 next to `settings.toml`; if it can't be fetched, a built-in default per provider is used
 (`anthropic/claude-haiku-5.5`, `openai/gpt-5-nano`).
+
+### OLX Access Token
+
+Search is public, so no token is needed to track listings. For features tied to your account,
+give the tracker a token one of two ways:
+
+```bash
+# 1. Sign in by hand in a browser window the tracker opens; it picks up the token itself
+olx-tracker login
+
+# 2. Paste a token copied from your browser's developer tools (prompted, so it stays
+#    out of shell history)
+olx-tracker set olx.access_token
+```
+
+`login` opens Chrome, Edge or Chromium (or the one given with `--browser` / `OLX_BROWSER`)
+on the OLX login page, using its own profile in `.olx-browser-profile/`. You type your username
+and password there yourself; the tracker never sees them. Once OLX issues a token, the tracker
+saves it and closes the window. The profile keeps you signed in, so running `login` again later
+usually fetches a fresh token without asking for your password.
+
+The token is saved to `credentials.toml` beside the config file. OLX tokens last about 20
+minutes; once one expires the tracker stops sending it and keeps searching without it, so run
+`login` again when you need account features. A running `daemon` or `serve` picks up a new
+token without a restart. `[auth] bearer_token` in `config.toml` takes precedence over the saved
+token.
+
+Both `credentials.toml` and `.olx-browser-profile/` hold credentials and are gitignored: never
+commit or share them.
+
+### Message a Seller
+
+```bash
+olx-tracker login     # once, so the browser window is signed in
+olx-tracker message "https://www.olx.pt/d/anuncio/..." "Olá! Ainda está disponível?"
+```
+
+`message` opens the ad in the same browser window as `login`, clicks the chat button and types
+your text. It then shows the message and asks `Send it to the seller? [y/N]`; only `y` sends it.
+It checks that OLX took the message, then closes the window. One command sends one message: the
+daemon never messages sellers.
 
 ### Retries
 

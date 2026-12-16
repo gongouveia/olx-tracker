@@ -1,12 +1,17 @@
 pub mod api;
 pub mod auth;
+pub mod browser;
+pub mod campaign;
+pub mod chat;
 pub mod config;
 pub mod db;
 pub mod filters;
 pub mod flags;
 pub mod format;
 pub mod llm;
+pub mod negotiation;
 pub mod notify;
+pub mod preferences;
 pub mod secret;
 pub mod server;
 pub mod settings;

@@ -1,5 +1,5 @@
-//! `credentials.toml`: where `set` keeps secret settings such as the Google Chat webhook URL
-//! and the `OpenRouter` API key.
+//! `credentials.toml`: where `set` and `login` keep secret settings such as the OLX token, the
+//! Google Chat webhook URL and the `OpenRouter` API key.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -33,6 +33,7 @@ struct LlmCredentials {
 
 #[derive(Deserialize, Default)]
 struct OlxCredentials {
+    access_token: Option<Secret>,
     google_chat: Option<Secret>,
 }
 
@@ -54,6 +55,22 @@ impl CredentialStore {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn access_token(&self) -> Result<Option<Secret>> {
+        Ok(self.load()?.olx.access_token)
+    }
+
+    /// Saves the OLX access token, keeping the other credentials in the file
+    pub fn save_access_token(&self, token: &Secret) -> Result<()> {
+        let mut credentials = self.load()?;
+        credentials.olx.access_token = Some(token.clone());
+        self.write(&credentials)
+    }
+
+    /// Whether an OLX access token is stored under `olx.access_token`. The value is never read out.
+    pub fn has_olx_access_token(&self) -> Result<bool> {
+        Ok(self.access_token()?.is_some())
     }
 
     /// The Google Chat webhook URL; its `key` and `token` query parameters are the credential
@@ -94,6 +111,7 @@ impl CredentialStore {
 
     fn write(&self, credentials: &Credentials) -> Result<()> {
         let mut content = format!("{HEADER}[olx]\n");
+        push_secret(&mut content, "access_token", credentials.olx.access_token.as_ref());
         push_secret(&mut content, "google_chat", credentials.olx.google_chat.as_ref());
         if let Some(key) = &credentials.llm.api_key {
             content.push_str("\n[llm]\n");
@@ -137,6 +155,28 @@ mod tests {
     use super::*;
 
     const URL: &str = "https://chat/x";
+
+    #[test]
+    fn test_missing_file_has_no_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CredentialStore::new(dir.path().join(CREDENTIALS_FILE));
+        assert!(store.access_token().unwrap().is_none());
+        assert!(!store.has_olx_access_token().unwrap());
+    }
+
+    #[test]
+    fn test_access_token_round_trips_and_keeps_other_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CredentialStore::new(dir.path().join(CREDENTIALS_FILE));
+        store.set_google_chat(Some(&Secret::new(URL))).unwrap();
+
+        store.save_access_token(&Secret::new("first\"quoted\\token")).unwrap();
+        store.save_access_token(&Secret::new("eyJ.second.token")).unwrap();
+
+        assert_eq!(store.access_token().unwrap().unwrap().expose(), "eyJ.second.token");
+        assert!(store.has_olx_access_token().unwrap());
+        assert_eq!(store.google_chat().unwrap().unwrap().expose(), URL);
+    }
 
     #[test]
     fn test_missing_file_has_no_webhook() {

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>olx-tracker</title>
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/htmx.min.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">olx-tracker</a>
+  <span class="unofficial">unofficial, not affiliated with OLX</span>
+  <nav class="topnav"><a href="/settings">Settings</a></nav>
+</header>
+<div class="shell">
+  {% include "sidebar.html" %}
+  <main class="main">
+    {% block main %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

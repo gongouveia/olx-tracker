@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -210,11 +210,12 @@ enum Commands {
         format: String,
     },
 
-    /// Store a setting. Settable: `olx.my_address` (town or area for shipping messages),
-    /// `olx.google_chat` (Google Chat webhook URL, kept secret), `llm.api_key` (`OpenRouter` API key
-    /// starting with `sk-or-`, kept secret), `llm.provider` (`OpenRouter` prefix such as
-    /// `anthropic` or `openai`), `llm.model` (pin an `OpenRouter` model id). An empty value clears
-    /// any of them; an empty `llm.model` goes back to the provider's cheapest model
+    /// Store a setting. Settable: `olx.access_token` (OLX token, kept secret), `olx.my_address`
+    /// (town or area for shipping messages), `olx.google_chat` (Google Chat webhook URL, kept
+    /// secret), `llm.api_key` (`OpenRouter` API key starting with `sk-or-`, kept secret),
+    /// `llm.provider` (`OpenRouter` prefix such as `anthropic` or `openai`), `llm.model` (pin an
+    /// `OpenRouter` model id). An empty value clears any of them except `olx.access_token`; an
+    /// empty `llm.model` goes back to the provider's cheapest model
     Set {
         /// Setting name, e.g. `olx.my_address`
         key: String,
@@ -235,6 +236,30 @@ enum Commands {
     Llm {
         #[command(subcommand)]
         action: LlmAction,
+    },
+
+    /// Open an OLX login window, sign in by hand, and store the token OLX issues
+    Login {
+        /// Chrome, Edge or Chromium executable (found automatically if omitted)
+        #[arg(long, env = "OLX_BROWSER")]
+        browser: Option<PathBuf>,
+
+        /// Minutes to wait for the sign-in to finish
+        #[arg(long, default_value = "10")]
+        timeout: u64,
+    },
+
+    /// Send one chat message to the seller of an ad (asks before sending; needs `login` first)
+    Message {
+        /// Link to the ad, e.g. <https://www.olx.pt/d/anuncio/...>
+        url: String,
+
+        /// The message to send
+        text: String,
+
+        /// Chrome, Edge or Chromium executable (found automatically if omitted)
+        #[arg(long, env = "OLX_BROWSER")]
+        browser: Option<PathBuf>,
     },
 
     /// Start HTTP server exposing the CLI actions
@@ -323,6 +348,9 @@ async fn main() -> Result<()> {
         config.api.user_agent = ua.clone();
     }
 
+    let store = CredentialStore::beside(Path::new(&cli.config));
+    config.auth.credentials_path = Some(store.path().to_path_buf());
+
     // Use CLI db path if provided, otherwise use config
     let db_path = cli.db.as_deref().unwrap_or(&config.database.path);
     let db = Database::open(db_path)?;
@@ -383,7 +411,7 @@ async fn main() -> Result<()> {
             .await?;
         }
         Commands::Set { key, value } => {
-            commands::cmd_set(&stores(&cli.config), &key, value)?;
+            commands::cmd_set(&stores(&cli.config), &config, &key, value)?;
         }
         Commands::Get { key } => {
             commands::cmd_get(&stores(&cli.config), &key, RetryPolicy::from_config(&config.api))
@@ -393,8 +421,23 @@ async fn main() -> Result<()> {
             commands::cmd_llm_test(&stores(&cli.config), RetryPolicy::from_config(&config.api))
                 .await?;
         }
+        Commands::Message { url, text, browser } => {
+            commands::cmd_message(&store, &url, &text, browser).await?;
+        }
+        Commands::Login { browser, timeout } => {
+            commands::cmd_login(&store, &config, browser, timeout).await?;
+        }
         Commands::Serve { host, port, api_key, timeout } => {
-            server::serve(db_path.to_string(), &config, host, port, api_key, timeout).await?;
+            server::serve(
+                db_path.to_string(),
+                &config,
+                host,
+                port,
+                api_key,
+                timeout,
+                PathBuf::from(&cli.config),
+            )
+            .await?;
         }
     }
 

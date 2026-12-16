@@ -17,6 +17,8 @@ use super::state::AppState;
 const MAX_BODY_SIZE: usize = 1024 * 1024;
 
 pub fn build_app(state: AppState) -> Router {
+    let ui_routes = super::ui::routes(state.clone());
+
     // Routes that require authentication
     let protected_routes = Router::new()
         .route("/search", post(search_handler))
@@ -37,6 +39,7 @@ pub fn build_app(state: AppState) -> Router {
     Router::new()
         .merge(public_routes)
         .merge(protected_routes)
+        .merge(ui_routes)
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_SIZE))
         .with_state(state)
 }

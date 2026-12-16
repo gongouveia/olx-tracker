@@ -1,0 +1,28 @@
+<div class="draft">
+  {% if let Some(error) = draft.error %}
+  <p class="notice error">{{ error }}</p>
+  {% else %}
+  <textarea class="draft-text" id="{{ draft.id }}-text" name="text" rows="4" readonly>{{ draft.text }}</textarea>
+  <div class="draft-meta">
+    <span class="count{% if draft.count > draft.limit %} over{% endif %}">{{ draft.count }}/{{ draft.limit }} characters before the sign-off</span>
+    <span class="draft-buttons">
+      <button type="button" class="secondary" onclick="navigator.clipboard.writeText(this.closest('.draft').querySelector('textarea').value)">Copy</button>
+      {% if send.sent %}
+      <span class="tag good">Already sent</span>
+      {% else if send.connected %}
+      <button type="button" class="primary" hx-post="{{ send.url }}" hx-include="#{{ draft.id }}-text" hx-target="closest .draft" hx-swap="outerHTML" hx-disabled-elt="this" hx-indicator="#{{ draft.id }}-sending">Send to seller</button>
+      <span class="htmx-indicator sending" id="{{ draft.id }}-sending">Sending…</span>
+      {% endif %}
+    </span>
+  </div>
+  {% if send.sent %}
+  <p class="note">A message was already sent for this listing. Only one message per listing goes from here.</p>
+  {% else if send.connected %}
+  <p class="note">Press Send to message the seller from your OLX account. Nothing is sent until you press it.</p>
+  {% else %}
+  <p class="note">Nothing is sent. Copy this text and paste it into OLX yourself.</p>
+  <p class="note">Connect OLX to send from here: run <code>olx-tracker login</code>.</p>
+  {% endif %}
+  <p class="safety">Never pay before seeing the item, never through a link sent in the chat, and never share card details or codes.</p>
+  {% endif %}
+</div>

@@ -1,14 +1,17 @@
 use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
 use reqwest::header::{
     ACCEPT, ACCEPT_LANGUAGE, AUTHORIZATION, HeaderMap, HeaderValue, RETRY_AFTER,
 };
 use reqwest::{Client, Proxy, RequestBuilder, Response, StatusCode};
 use std::collections::HashSet;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tracing::{debug, info, warn};
 
-use crate::config::{ApiConfig, Config};
+use crate::auth::{CredentialStore, jwt};
+use crate::config::{ApiConfig, AuthConfig, Config};
 use crate::secret::Secret;
 
 use super::models::{LocationResponse, LocationResult, OfferData, SearchResponse};
@@ -32,6 +35,53 @@ fn bearer_header(token: &Secret) -> Result<HeaderValue> {
     })?;
     value.set_sensitive(true);
     Ok(value)
+}
+
+/// The token from config.toml, else the one `set olx.access_token` or `login` stored.
+/// Read each time a client is built, so a running daemon picks up a new token by itself.
+fn configured_token(auth: &AuthConfig) -> Option<Secret> {
+    if let Some(token) = &auth.bearer_token {
+        return Some(token.clone());
+    }
+    let path = auth.credentials_path.as_ref()?;
+    CredentialStore::new(path).access_token().unwrap_or_else(|error| {
+        warn!("Ignoring the stored OLX token: {error:#}");
+        None
+    })
+}
+
+/// The bearer header, dropped once the token has expired: search is public, and an expired
+/// token would turn every request into a 401
+#[derive(Debug)]
+struct BearerToken {
+    header: HeaderValue,
+    expires_at: Option<DateTime<Utc>>,
+    expiry_reported: AtomicBool,
+}
+
+impl BearerToken {
+    fn new(token: &Secret) -> Result<Self> {
+        Ok(Self {
+            header: bearer_header(token)?,
+            expires_at: jwt::expires_at(token.expose()),
+            expiry_reported: AtomicBool::new(false),
+        })
+    }
+
+    fn header_at(&self, now: DateTime<Utc>) -> Option<HeaderValue> {
+        match self.expires_at {
+            Some(expired_at) if now >= expired_at => {
+                if !self.expiry_reported.swap(true, Ordering::Relaxed) {
+                    warn!(
+                        "The OLX access token expired at {expired_at}; searching without it. \
+                         Get a new one with `olx-tracker login` or `olx-tracker set olx.access_token`"
+                    );
+                }
+                None
+            }
+            _ => Some(self.header.clone()),
+        }
+    }
 }
 
 /// How transient request failures are retried
@@ -213,7 +263,7 @@ fn offset_from_href(href: &str) -> Option<i32> {
 pub struct OlxClient {
     client: Client,
     base_url: String,
-    bearer_header: Option<HeaderValue>,
+    bearer: Option<BearerToken>,
     request_delay: Duration,
     retry: RetryPolicy,
 }
@@ -284,7 +334,7 @@ impl OlxClient {
         Ok(Self {
             client,
             base_url: config.api.get_base_url().to_string(),
-            bearer_header: config.auth.bearer_token.as_ref().map(bearer_header).transpose()?,
+            bearer: configured_token(&config.auth).as_ref().map(BearerToken::new).transpose()?,
             request_delay: Duration::from_millis(config.api.request_delay_ms),
             retry: RetryPolicy::from_config(&config.api),
         })
@@ -377,8 +427,8 @@ impl OlxClient {
         let build_request = || {
             let request = self.client.get(&url);
             // Add bearer token only if provided (OLX search is public)
-            match &self.bearer_header {
-                Some(value) => request.header(AUTHORIZATION, value.clone()),
+            match self.bearer.as_ref().and_then(|bearer| bearer.header_at(Utc::now())) {
+                Some(value) => request.header(AUTHORIZATION, value),
                 None => request,
             }
         };
@@ -523,7 +573,7 @@ mod tests {
 
     fn make_test_config(base_url: String) -> Config {
         Config {
-            auth: AuthConfig { bearer_token: Some("test_token".into()) },
+            auth: AuthConfig { bearer_token: Some("test_token".into()), credentials_path: None },
             api: ApiConfig {
                 user_agent: "Mozilla/5.0 Test".to_string(),
                 country: OlxCountry::Pt,
@@ -1099,6 +1149,66 @@ mod tests {
 
         assert!(result.is_err());
         assert_eq!(request_count(&server).await, 1);
+    }
+
+    /// The Authorization header of the one search a client with this auth config sends
+    async fn sent_authorization(auth: AuthConfig) -> Option<String> {
+        let server = MockServer::start().await;
+        mount_always(&server, ResponseTemplate::new(200).set_body_json(one_offer_body())).await;
+        let mut config = make_test_config(server.uri());
+        config.api.base_url = Some(format!("{}/api/v1/offers", server.uri()));
+        config.auth = auth;
+
+        OlxClient::new(&config).unwrap().search(&search_params()).await.unwrap();
+
+        let requests = server.received_requests().await.unwrap();
+        requests[0].headers.get("authorization").map(|v| v.to_str().unwrap().to_string())
+    }
+
+    fn olx_jwt(expires: chrono::DateTime<Utc>) -> String {
+        crate::auth::jwt::fake_token(&serde_json::json!({"exp": expires.timestamp()}))
+    }
+
+    #[tokio::test]
+    async fn test_unexpired_token_is_sent() {
+        let token = olx_jwt(Utc::now() + chrono::TimeDelta::minutes(20));
+        let auth = AuthConfig { bearer_token: Some(token.as_str().into()), credentials_path: None };
+        assert_eq!(sent_authorization(auth).await, Some(format!("Bearer {token}")));
+    }
+
+    #[tokio::test]
+    async fn test_expired_token_is_not_sent() {
+        let token = olx_jwt(Utc::now() - chrono::TimeDelta::minutes(1));
+        let auth = AuthConfig { bearer_token: Some(token.into()), credentials_path: None };
+        assert_eq!(sent_authorization(auth).await, None);
+    }
+
+    #[tokio::test]
+    async fn test_stored_token_is_used_when_config_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::auth::CREDENTIALS_FILE);
+        CredentialStore::new(&path).save_access_token(&Secret::new("stored")).unwrap();
+        let auth = AuthConfig { bearer_token: None, credentials_path: Some(path) };
+        assert_eq!(sent_authorization(auth).await, Some("Bearer stored".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_config_token_wins_over_stored_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::auth::CREDENTIALS_FILE);
+        CredentialStore::new(&path).save_access_token(&Secret::new("stored")).unwrap();
+        let auth =
+            AuthConfig { bearer_token: Some("explicit".into()), credentials_path: Some(path) };
+        assert_eq!(sent_authorization(auth).await, Some("Bearer explicit".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_unreadable_store_means_no_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::auth::CREDENTIALS_FILE);
+        std::fs::write(&path, "not toml [").unwrap();
+        let auth = AuthConfig { bearer_token: None, credentials_path: Some(path) };
+        assert_eq!(sent_authorization(auth).await, None);
     }
 
     #[tokio::test]

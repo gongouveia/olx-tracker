@@ -1,0 +1,18 @@
+<aside class="sidebar">
+  <a class="new-campaign" href="/">+ New campaign</a>
+  {% if nav.groups.is_empty() %}
+  <p class="muted">No campaigns yet.</p>
+  {% endif %}
+  {% for group in nav.groups %}
+  <h3 class="group-label">{{ group.label }}</h3>
+  <ul class="campaign-list">
+    {% for item in group.items %}
+    <li><a href="{{ item.href }}"><strong>{{ item.title }}</strong><span>{{ item.meta }}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  <div class="olx-status{% if nav.olx_connected %} connected{% endif %}">
+    <strong>{% if nav.olx_connected %}OLX connected{% else %}OLX not connected{% endif %}</strong>
+    <span>{{ nav.olx_note }}</span>
+  </div>
+</aside>

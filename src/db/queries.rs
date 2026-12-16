@@ -22,7 +22,7 @@ pub struct Search {
     pub expires_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Listing {
     pub id: i64,
     pub search_id: i64,
@@ -50,7 +50,7 @@ pub struct SearchStats {
 
 #[derive(Debug)]
 pub struct Database {
-    conn: Connection,
+    pub(super) conn: Connection,
 }
 
 impl Database {
