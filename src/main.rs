@@ -210,7 +210,8 @@ enum Commands {
     },
 
     /// Store a setting. Settable: `olx.access_token` (omit the value to paste it at a prompt),
-    /// `olx.my_address` (town or area for shipping messages; an empty value clears it)
+    /// `olx.my_address` (town or area for shipping messages; an empty value clears it),
+    /// `olx.google_chat` (Google Chat webhook URL, kept secret; an empty value clears it)
     Set {
         /// Setting name, e.g. `olx.access_token` or `olx.my_address`
         key: String,
@@ -220,7 +221,7 @@ enum Commands {
     },
 
     /// Print a setting, or nothing when it is unset. Readable: `olx.my_address`.
-    /// Secrets such as `olx.access_token` are never printed.
+    /// Secrets such as `olx.access_token` and `olx.google_chat` are never printed.
     Get {
         /// Setting name, e.g. `olx.my_address`
         key: String,
