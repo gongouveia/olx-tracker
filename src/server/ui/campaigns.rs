@@ -224,6 +224,28 @@ pub async fn skip(
     Ok(Html(String::new()))
 }
 
+pub async fn delete(
+    State(state): State<AppState>,
+    Path((id, listing_id)): Path<(i64, i64)>,
+) -> Result<Html<String>, UiError> {
+    let db = open_db(&state)?;
+    let campaign = load_campaign(&db, id)?;
+    let listing = load_listing(&db, &campaign, listing_id)?;
+    db.dismiss_listing(&listing)?;
+    db.record_campaign_event(id, EventKind::Deleted, Some(listing_id), None)?;
+    Ok(Html(String::new()))
+}
+
+pub async fn restore(
+    State(state): State<AppState>,
+    Path((id, listing_id)): Path<(i64, i64)>,
+) -> Result<Html<String>, UiError> {
+    let db = open_db(&state)?;
+    load_campaign(&db, id)?;
+    db.restore_listing(listing_id)?;
+    Ok(Html(String::new()))
+}
+
 pub async fn bought(
     State(state): State<AppState>,
     Path((id, listing_id)): Path<(i64, i64)>,
@@ -332,15 +354,25 @@ fn opportunities_view(
 ) -> anyhow::Result<OpportunitiesView> {
     let average = market_average(db, campaign.search_id)?;
     let skipped = db.skipped_listing_ids(campaign.id)?;
+    let deleted = db.dismissed_listings()?;
     let assessed: Vec<Opportunity> = db
         .get_listings_for_search(campaign.search_id)?
         .into_iter()
         .filter(|listing| !skipped.contains(&listing.id))
+        .filter(|listing| !deleted.iter().any(|item| item.listing_id == listing.id))
         .map(|listing| assess(listing, average))
         .collect();
     let total = assessed.len();
     let shown = filter.apply(assessed);
-    Ok(views::opportunities(campaign, filter, total, average, shown))
+    let hidden = deleted
+        .into_iter()
+        .map(|item| views::HiddenView {
+            listing_id: item.listing_id,
+            title: item.title,
+            url: item.url,
+        })
+        .collect();
+    Ok(views::opportunities(campaign, filter, total, average, shown, hidden))
 }
 
 async fn live_count_text(state: &AppState, answers: &Answers) -> String {

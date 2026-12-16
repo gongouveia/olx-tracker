@@ -176,6 +176,7 @@ pub struct HistoryItem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpportunitiesView {
     pub campaign_id: i64,
+    pub hidden: Vec<HiddenView>,
     pub refresh_query: String,
     pub chips: Vec<ChipView>,
     pub min_price: String,
@@ -186,6 +187,13 @@ pub struct OpportunitiesView {
     pub average_line: String,
     pub empty_line: String,
     pub poll_guard: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HiddenView {
+    pub listing_id: i64,
+    pub title: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -413,7 +421,13 @@ pub fn history(events: &[CampaignEvent]) -> Vec<HistoryItem> {
 
 fn event_detail(event: &CampaignEvent) -> String {
     match (event.kind, event.listing_id) {
-        (EventKind::Skipped | EventKind::MarkedBought | EventKind::DraftCreated, Some(id)) => {
+        (
+            EventKind::Skipped
+            | EventKind::Deleted
+            | EventKind::MarkedBought
+            | EventKind::DraftCreated,
+            Some(id),
+        ) => {
             format!("Listing {id}")
         }
         _ => event.detail.clone().unwrap_or_default(),
@@ -426,6 +440,7 @@ pub fn opportunities(
     total: usize,
     average: Option<f64>,
     shown: Vec<Opportunity>,
+    hidden: Vec<HiddenView>,
 ) -> OpportunitiesView {
     let cards: Vec<CardView> = shown.iter().map(card).collect();
     let summary_line = format!("Showing {} of {} listings", cards.len(), total);
@@ -436,6 +451,7 @@ pub fn opportunities(
     let empty_line = if total == 0 { EMPTY_LIST } else { NOTHING_LEFT }.to_string();
     OpportunitiesView {
         campaign_id: campaign.id,
+        hidden,
         refresh_query: query_string(&filter.query_pairs()),
         chips: Chip::ALL.into_iter().map(|chip| chip_view(campaign.id, filter, chip)).collect(),
         min_price: filter.min_price.map(|value| format!("{value:.0}")).unwrap_or_default(),

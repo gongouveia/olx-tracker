@@ -3,7 +3,7 @@ use rusqlite::{OptionalExtension, Row, params};
 
 use crate::campaign::{CampaignStatus, EventKind, Intent};
 
-use super::queries::Database;
+use super::queries::{Database, Listing};
 
 const CAMPAIGN_COLUMNS: &str =
     "id, name, product, status, intent, ceiling, place, search_id, created_at";
@@ -19,6 +19,13 @@ pub struct Campaign {
     pub place: Option<String>,
     pub search_id: i64,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DismissedListing {
+    pub listing_id: i64,
+    pub title: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,6 +130,39 @@ impl Database {
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(events)
+    }
+
+    /// Hides a listing from every campaign, for good (until it is restored)
+    pub fn dismiss_listing(&self, listing: &Listing) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO dismissed_listings (listing_id, title, url) VALUES (?1, ?2, ?3)",
+            params![listing.id, listing.title, listing.url],
+        )?;
+        Ok(())
+    }
+
+    pub fn restore_listing(&self, listing_id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM dismissed_listings WHERE listing_id = ?1", params![listing_id])?;
+        Ok(())
+    }
+
+    /// Deleted listings, most recently deleted first
+    pub fn dismissed_listings(&self) -> Result<Vec<DismissedListing>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT listing_id, title, url FROM dismissed_listings
+             ORDER BY dismissed_at DESC, listing_id DESC",
+        )?;
+        let listings = stmt
+            .query_map([], |row| {
+                Ok(DismissedListing {
+                    listing_id: row.get(0)?,
+                    title: row.get(1)?,
+                    url: row.get(2)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(listings)
     }
 
     pub fn skipped_listing_ids(&self, campaign_id: i64) -> Result<Vec<i64>> {
@@ -270,6 +310,49 @@ mod tests {
             db.list_campaign_events(id).unwrap().iter().map(|e| e.kind).collect();
 
         assert_eq!(kinds, vec![EventKind::Launched, EventKind::Skipped, EventKind::Paused]);
+    }
+
+    fn sample_listing(id: i64, title: &str) -> Listing {
+        Listing {
+            id,
+            search_id: 1,
+            title: title.to_string(),
+            price: Some(200.0),
+            currency: "EUR".to_string(),
+            url: format!("https://www.olx.pt/d/{id}"),
+            city: None,
+            region: None,
+            seller_name: None,
+            first_seen_at: "2026-12-16 00:00:00".to_string(),
+            last_seen_at: None,
+            is_deal: false,
+        }
+    }
+
+    #[test]
+    fn test_deleting_a_listing_twice_keeps_one_entry() {
+        let db = Database::open_in_memory().unwrap();
+        let listing = sample_listing(7, "Xiaomi TV");
+        db.dismiss_listing(&listing).unwrap();
+        db.dismiss_listing(&listing).unwrap();
+
+        assert_eq!(
+            db.dismissed_listings().unwrap(),
+            vec![DismissedListing {
+                listing_id: 7,
+                title: "Xiaomi TV".to_string(),
+                url: "https://www.olx.pt/d/7".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn test_restoring_a_listing_removes_it_from_the_deleted_list() {
+        let db = Database::open_in_memory().unwrap();
+        db.dismiss_listing(&sample_listing(7, "Xiaomi TV")).unwrap();
+        db.restore_listing(7).unwrap();
+
+        assert_eq!(db.dismissed_listings().unwrap(), Vec::<DismissedListing>::new());
     }
 
     #[test]

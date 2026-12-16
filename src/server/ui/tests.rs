@@ -335,6 +335,35 @@ async fn test_opportunities_filter_by_chip_and_hide_skipped_listings() {
 }
 
 #[tokio::test]
+async fn test_delete_hides_the_listing_and_lists_it_under_deleted() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_listing(10, "Xiaomi TV urgente", 210.0);
+    harness.seed_listing(11, "Xiaomi TV", 240.0);
+    harness.post("/campaigns/1/listings/11/delete", &[]).await;
+
+    let page = body_text(harness.get("/campaigns/1/opportunities", None).await).await;
+
+    assert!(!page.contains("card-11"), "{page}");
+    assert!(page.contains("Deleted listings (1)"), "{page}");
+    assert!(page.contains("card-10"), "{page}");
+}
+
+#[tokio::test]
+async fn test_restore_brings_a_deleted_listing_back() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_listing(11, "Xiaomi TV", 240.0);
+    harness.post("/campaigns/1/listings/11/delete", &[]).await;
+    harness.post("/campaigns/1/hidden/11/restore", &[]).await;
+
+    let page = body_text(harness.get("/campaigns/1/opportunities", None).await).await;
+
+    assert!(page.contains("card-11"), "{page}");
+    assert!(!page.contains("Deleted listings"), "{page}");
+}
+
+#[tokio::test]
 async fn test_draft_message_is_recorded_and_shows_the_count_and_no_send_button() {
     let harness = Harness::new(None);
     harness.seed_campaign(CampaignStatus::Running);

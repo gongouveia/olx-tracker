@@ -46,6 +46,8 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route("/campaigns/:id/copy", post(campaigns::copy))
         .route("/campaigns/:id/listings/:listing_id/draft", post(campaigns::draft))
         .route("/campaigns/:id/listings/:listing_id/skip", post(campaigns::skip))
+        .route("/campaigns/:id/listings/:listing_id/delete", post(campaigns::delete))
+        .route("/campaigns/:id/hidden/:listing_id/restore", post(campaigns::restore))
         .route("/campaigns/:id/listings/:listing_id/bought", post(campaigns::bought))
         .route("/settings", get(settings::page).post(settings::save))
         .route("/settings/preview", post(settings::preview))

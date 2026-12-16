@@ -80,6 +80,7 @@ pub enum EventKind {
     Resumed,
     DraftCreated,
     Skipped,
+    Deleted,
     MarkedBought,
 }
 
@@ -91,6 +92,7 @@ impl EventKind {
             Self::Resumed => "resumed",
             Self::DraftCreated => "draft_created",
             Self::Skipped => "skipped",
+            Self::Deleted => "deleted",
             Self::MarkedBought => "marked_bought",
         }
     }
@@ -102,6 +104,7 @@ impl EventKind {
             Self::Resumed => "Resumed",
             Self::DraftCreated => "Draft created",
             Self::Skipped => "Skipped an opportunity",
+            Self::Deleted => "Deleted an opportunity",
             Self::MarkedBought => "Marked as bought",
         }
     }
@@ -113,6 +116,7 @@ impl EventKind {
             "resumed" => Some(Self::Resumed),
             "draft_created" => Some(Self::DraftCreated),
             "skipped" => Some(Self::Skipped),
+            "deleted" => Some(Self::Deleted),
             "marked_bought" => Some(Self::MarkedBought),
             _ => None,
         }

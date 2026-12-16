@@ -7,6 +7,7 @@ fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
         M::up(include_str!("../../migrations/V1__initial_schema.sql")),
         M::up(include_str!("../../migrations/V2__campaigns.sql")),
+        M::up(include_str!("../../migrations/V3__dismissed_listings.sql")),
     ])
 }
 

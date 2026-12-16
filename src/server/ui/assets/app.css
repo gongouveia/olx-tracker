@@ -74,6 +74,13 @@ button.secondary:hover { border-color: var(--primary); }
 button.choice { background: var(--surface); border: 2px solid var(--primary); color: var(--primary); }
 button.choice:hover { background: var(--accent-soft); }
 button.chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+button.danger { background: var(--surface); color: var(--error); border: 1px solid var(--error); }
+button.danger:hover { background: var(--error-soft); }
+.hidden-list { margin-top: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
+.hidden-list summary { cursor: pointer; color: var(--muted); }
+.hidden-list ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.hidden-list li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.hidden-list li a { flex: 1; color: var(--text); }
 button.chip.on { background: var(--accent); color: var(--primary); border-color: var(--accent); font-weight: 700; }
 
 .summary-card { background: var(--surface); border-radius: var(--radius); padding: var(--gap); border: 1px solid var(--border); }
