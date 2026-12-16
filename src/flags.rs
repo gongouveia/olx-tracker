@@ -8,6 +8,9 @@ pub enum ListingFlag {
     Urgent,
     /// The item is unused ("nunca usado", "selado", "por estrear", ...)
     New,
+    /// The item is used but in great condition ("como novo", "excelente estado", ...)
+    #[serde(rename = "great_condition")]
+    GreatCondition,
 }
 
 impl ListingFlag {
@@ -15,6 +18,7 @@ impl ListingFlag {
         match self {
             Self::Urgent => "URGENT",
             Self::New => "NEW",
+            Self::GreatCondition => "GREAT",
         }
     }
 
@@ -22,6 +26,7 @@ impl ListingFlag {
         match self {
             Self::Urgent => "urgent",
             Self::New => "new",
+            Self::GreatCondition => "great_condition",
         }
     }
 }
@@ -69,13 +74,40 @@ const NEW_PHRASES: &[&str] = &[
     "new in box",
 ];
 
+/// Plain "bom estado" is left out on purpose: it is how sellers describe ordinary used items.
+const GREAT_PHRASES: &[&str] = &[
+    "como nov*",
+    "quase nov*",
+    "semi nov*",
+    "seminov*",
+    "estado nov*",
+    "estado de nov*",
+    "excelente estado",
+    "excelentes estado",
+    "otimo estado",
+    "optimo estado",
+    "muito bom estado",
+    "perfeito estado",
+    "estado perfeito",
+    "impecavel",
+    "impecaveis",
+    "irrepreensivel",
+    "like new",
+    "as new",
+    "mint condition",
+    "excellent condition",
+];
+
 const STEM_ENDINGS: &[&str] = &["o", "a", "os", "as"];
 
 /// A match preceded by one of these within `NEGATION_WINDOW` words is ignored
 const NEGATIONS: &[&str] = &["nao", "not"];
 const NEGATION_WINDOW: usize = 2;
+/// Linking words skipped when counting the window, so "nao esta em excelente estado" is negated
+const NEGATION_FILLERS: &[&str] = &["e", "esta", "estao", "em", "is", "in"];
 
-/// Flags found in a listing's title and description, in a stable order (urgent, then new)
+/// Flags found in a listing's title and description, in a stable order (urgent, new, great).
+/// NEW wins over GREAT: an unused item is a stronger claim than one in great condition.
 pub fn detect_flags(title: &str, description: Option<&str>) -> Vec<ListingFlag> {
     let mut text = title.to_string();
     if let Some(description) = description {
@@ -84,11 +116,19 @@ pub fn detect_flags(title: &str, description: Option<&str>) -> Vec<ListingFlag> 
     }
     let words = normalize(&text);
 
-    [(ListingFlag::Urgent, URGENT_PHRASES), (ListingFlag::New, NEW_PHRASES)]
-        .into_iter()
-        .filter(|(_, phrases)| phrases.iter().any(|phrase| contains_phrase(&words, phrase)))
-        .map(|(flag, _)| flag)
-        .collect()
+    let mut flags: Vec<ListingFlag> = [
+        (ListingFlag::Urgent, URGENT_PHRASES),
+        (ListingFlag::New, NEW_PHRASES),
+        (ListingFlag::GreatCondition, GREAT_PHRASES),
+    ]
+    .into_iter()
+    .filter(|(_, phrases)| phrases.iter().any(|phrase| contains_phrase(&words, phrase)))
+    .map(|(flag, _)| flag)
+    .collect();
+    if flags.contains(&ListingFlag::New) {
+        flags.retain(|flag| *flag != ListingFlag::GreatCondition);
+    }
+    flags
 }
 
 /// Lowercase, accent-free words, with HTML tags removed
@@ -141,8 +181,11 @@ fn word_matches(word: &str, part: &str) -> bool {
 }
 
 fn is_negated(words: &[String], start: usize) -> bool {
-    words[start.saturating_sub(NEGATION_WINDOW)..start]
+    words[..start]
         .iter()
+        .rev()
+        .filter(|word| !NEGATION_FILLERS.contains(&word.as_str()))
+        .take(NEGATION_WINDOW)
         .any(|word| NEGATIONS.contains(&word.as_str()))
 }
 
@@ -210,20 +253,74 @@ mod tests {
 
     #[test]
     fn test_used_condition_words_are_not_new() {
-        let samples = [
-            "como novo",
-            "quase novo",
-            "semi-novo",
-            "seminovo",
-            "estado novo",
-            "novo preço",
-            "nova geração",
-            "usado",
-            "selo",
-            "seladora",
-        ];
+        let samples = ["como novo", "quase novo", "semi-novo", "seminovo", "estado novo"];
+        let flagged: Vec<_> =
+            samples.iter().filter(|s| flags_of(s).contains(&ListingFlag::New)).collect();
+        assert!(flagged.is_empty(), "wrongly flagged new: {flagged:?}");
+    }
+
+    #[test]
+    fn test_unrelated_words_have_no_flags() {
+        let samples = ["novo preço", "nova geração", "usado", "selo", "seladora", "mint", "new"];
         let flagged: Vec<_> = samples.iter().filter(|s| !flags_of(s).is_empty()).collect();
         assert!(flagged.is_empty(), "wrongly flagged: {flagged:?}");
+    }
+
+    #[test]
+    fn test_every_great_phrase_is_detected() {
+        let samples = [
+            "como novo",
+            "televisão como nova",
+            "jogos como novos",
+            "quase novo",
+            "semi-novo",
+            "semi novas",
+            "seminovo",
+            "em estado novo",
+            "em estado de nova",
+            "excelente estado",
+            "excelentes estado",
+            "ótimo estado",
+            "otimo estado",
+            "óptimo estado",
+            "muito bom estado",
+            "perfeito estado",
+            "estado perfeito",
+            "estado impecável",
+            "ecrãs impecáveis",
+            "irrepreensível",
+            "like new",
+            "as new",
+            "mint condition",
+            "excellent condition",
+        ];
+        let missed: Vec<_> =
+            samples.iter().filter(|s| flags_of(s) != vec![ListingFlag::GreatCondition]).collect();
+        assert!(missed.is_empty(), "not flagged great: {missed:?}");
+    }
+
+    #[test]
+    fn test_plain_good_condition_is_not_great() {
+        let samples = ["bom estado", "em bom estado geral", "boa condição", "estado razoável"];
+        let flagged: Vec<_> = samples.iter().filter(|s| !flags_of(s).is_empty()).collect();
+        assert!(flagged.is_empty(), "wrongly flagged: {flagged:?}");
+    }
+
+    #[test]
+    fn test_new_takes_precedence_over_great() {
+        assert_eq!(flags_of("selado, como novo"), vec![ListingFlag::New]);
+        assert_eq!(
+            detect_flags("PS5 urgente", Some("Nunca usada, estado impecável")),
+            vec![ListingFlag::Urgent, ListingFlag::New]
+        );
+    }
+
+    #[test]
+    fn test_great_combines_with_urgent() {
+        assert_eq!(
+            detect_flags("Bicicleta urgente", Some("em excelente estado")),
+            vec![ListingFlag::Urgent, ListingFlag::GreatCondition]
+        );
     }
 
     #[test]
@@ -231,11 +328,21 @@ mod tests {
         assert_eq!(flags_of("não está selado"), vec![]);
         assert_eq!(flags_of("nao e urgente"), vec![]);
         assert_eq!(flags_of("not sealed"), vec![]);
+        assert_eq!(flags_of("não é como novo"), vec![]);
+        assert_eq!(flags_of("not like new"), vec![]);
+    }
+
+    #[test]
+    fn test_negation_skips_linking_words() {
+        assert_eq!(flags_of("não está em excelente estado"), vec![]);
+        assert_eq!(flags_of("nao estao em perfeito estado"), vec![]);
+        assert_eq!(flags_of("is not in mint condition"), vec![]);
     }
 
     #[test]
     fn test_negation_only_reaches_two_words_back() {
         assert_eq!(flags_of("não tem caixa mas está selado"), vec![ListingFlag::New]);
+        assert_eq!(flags_of("não tem riscos, impecável"), vec![ListingFlag::GreatCondition]);
     }
 
     #[test]
@@ -245,6 +352,14 @@ mod tests {
             detect_flags("PS5", Some(description)),
             vec![ListingFlag::Urgent, ListingFlag::New]
         );
+    }
+
+    #[test]
+    fn test_great_ignores_html_and_accents() {
+        let description = "Consola<br />Estado: <b>IMPECÁVEL</b><br />Como-Nova";
+        assert_eq!(detect_flags("PS5", Some(description)), vec![ListingFlag::GreatCondition]);
+        assert_eq!(flags_of("ÓTIMO ESTADO"), vec![ListingFlag::GreatCondition]);
+        assert_eq!(flags_of("impecavel"), vec![ListingFlag::GreatCondition]);
     }
 
     #[test]
@@ -267,9 +382,16 @@ mod tests {
     fn test_flag_labels_and_serialization() {
         assert_eq!(ListingFlag::Urgent.label(), "URGENT");
         assert_eq!(ListingFlag::New.as_str(), "new");
+        assert_eq!(ListingFlag::GreatCondition.label(), "GREAT");
+        assert_eq!(ListingFlag::GreatCondition.as_str(), "great_condition");
         assert_eq!(
-            serde_json::to_string(&[ListingFlag::Urgent, ListingFlag::New]).unwrap(),
-            r#"["urgent","new"]"#
+            serde_json::to_string(&[
+                ListingFlag::Urgent,
+                ListingFlag::New,
+                ListingFlag::GreatCondition
+            ])
+            .unwrap(),
+            r#"["urgent","new","great_condition"]"#
         );
     }
 }
