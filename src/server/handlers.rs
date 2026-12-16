@@ -225,13 +225,15 @@ pub async fn search_handler(
         city_id,
         radius_km: payload.radius,
         category_id: payload.category,
+        min_price: payload.min_price,
+        max_price: payload.max_price,
         sort: sort_order,
         offset: 0,
         limit: 50,
     };
 
     let max_results = payload.max.unwrap_or(20);
-    let fetch_count = max_results * 3;
+    let fetch_count = if payload.keyword.is_some() { max_results * 3 } else { max_results };
     let all_offers = client.search_all(&params, fetch_count).await.map_err(ApiError::internal)?;
 
     let offers: Vec<_> = all_offers

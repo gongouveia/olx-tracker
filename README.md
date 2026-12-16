@@ -134,8 +134,8 @@ https://olx.pt/d/anuncio/...
 |------|-------------|
 | `--max` | Max results (default: 20) |
 | `--sort` | Sort: newest, cheapest, expensive, relevance |
-| `--min-price` | Minimum price |
-| `--max-price` | Maximum price |
+| `--min-price` | Minimum price (sent to OLX, which excludes listings with no price) |
+| `--max-price` | Maximum price (sent to OLX, which excludes listings with no price) |
 | `--city` | City/region name (auto-resolved) |
 | `--radius` | Radius from city in km |
 | `--keyword` | Additional keyword filter |
