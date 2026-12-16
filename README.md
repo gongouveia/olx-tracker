@@ -180,8 +180,8 @@ to always print them, or `FORCE_HYPERLINK=0` to never print them.
 
 ## Negotiating
 
-Two Claude Code skills write the **first message** to a seller, in short, informal Portuguese of
-Portugal, with a price worked out from the asking price, the search's average (`stats`) and your
+Two Claude Code skills write the **first message** to a seller, in short, polite, formal
+Portuguese of Portugal, with a price worked out from the asking price, the search's average (`stats`) and your
 ceiling:
 
 - `/olx-negotiate <ad-url> [max-price]` asks if it's available and proposes a lower price.

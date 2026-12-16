@@ -1,6 +1,6 @@
 ---
 name: olx-negotiate
-description: Write the first message to an OLX seller asking if the item is still available and proposing a lower price, in short informal Portuguese of Portugal. Use when the user wants to start a conversation with a seller, ask for a discount, haggle, or negotiate a lower price on an OLX ad. Only opens the conversation; never replies to a seller.
+description: Write the first message to an OLX seller asking if the item is still available and proposing a lower price, in short, polite, formal Portuguese of Portugal. Use when the user wants to start a conversation with a seller, ask for a discount, haggle, or negotiate a lower price on an OLX ad. Only opens the conversation; never replies to a seller.
 argument-hint: <ad-url> [max-price]
 allowed-tools: Bash(./target/*), Bash(olx-tracker *)
 ---
@@ -21,6 +21,8 @@ over the chat.
   `olx-tracker stats --search-id <id>` and take `Average price`, but only if `Total listings` is
   at least 5.
 - **Ceiling C**: the second argument, if given. Don't invent one.
+- **Address**: `olx-tracker get olx.my_address`, used only by the shipping template. If it
+  prints nothing, or the command doesn't exist yet, write the message without it.
 
 ## 2. Pick the offer
 
@@ -45,8 +47,11 @@ Pick a template from [templates.md](templates.md) and fill every placeholder:
 
 Check before showing it:
 
-- [ ] At most 160 characters, one or two sentences
-- [ ] Tu form, "Olá", no PT-BR words (see the table in docs/negotiation.md)
+- [ ] At most 160 characters before the sign-off, one or two sentences
+- [ ] Formal: third person, no tu or você; "Bom dia", "Boa tarde" or "Boa noite" by the time
+- [ ] Ends with the sign-off on a new line: `Cumprimentos, Gonçalo Gouveia`
+- [ ] No PT-BR words (see the table in docs/negotiation.md)
+- [ ] The address appears only in a shipping template, and only if `olx.my_address` is set
 - [ ] Price written as `630€`
 - [ ] Says nothing untrue: no competing offers, defects or urgency the user didn't confirm
 

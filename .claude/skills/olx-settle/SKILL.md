@@ -1,6 +1,6 @@
 ---
 name: olx-settle
-description: Write the first message to an OLX seller making one firm offer to close the deal quickly (for example, pick up today, pay on the spot), in short informal Portuguese of Portugal. Use when the user wants to settle on a price, make a final or firm offer, or buy an OLX item fast at a set price. Only opens the conversation; never replies to a seller.
+description: Write the first message to an OLX seller making one firm offer to close the deal quickly (for example, pick up today, pay on the spot), in short, polite, formal Portuguese of Portugal. Use when the user wants to settle on a price, make a final or firm offer, or buy an OLX item fast at a set price. Only opens the conversation; never replies to a seller.
 argument-hint: <ad-url> <max-price>
 allowed-tools: Bash(./target/*), Bash(olx-tracker *)
 ---
@@ -20,6 +20,8 @@ the first message, the user takes over the chat.
 - **What the user can actually offer:** when they can pick it up (`{quando}`: "hoje",
   "amanhã", "sábado") and how they pay (MB Way, cash). Ask; don't assume. Leave out anything they
   don't confirm.
+- **Address**: `olx-tracker get olx.my_address`, used only by the shipping template (S4). If it
+  prints nothing, or the command doesn't exist yet, write the message without it.
 
 ## 2. Pick the offer
 
@@ -42,8 +44,11 @@ article ("a PS5 Slim").
 
 Check before showing it:
 
-- [ ] At most 160 characters, one or two sentences
-- [ ] Tu form, "Olá", no PT-BR words (see the table in docs/negotiation.md)
+- [ ] At most 160 characters before the sign-off, one or two sentences
+- [ ] Formal: third person, no tu or você; "Bom dia", "Boa tarde" or "Boa noite" by the time
+- [ ] Ends with the sign-off on a new line: `Cumprimentos, Gonçalo Gouveia`
+- [ ] No PT-BR words (see the table in docs/negotiation.md)
+- [ ] The address appears only in a shipping template, and only if `olx.my_address` is set
 - [ ] Price written as `720€`
 - [ ] Every promise (pickup time, payment) is one the user confirmed
 - [ ] No pressure: no "última oportunidade", no deadlines, no competing offers

@@ -56,20 +56,26 @@ blocked. If C is below that floor, don't send anything: tell the user the gap is
 
 ## Writing the message
 
-- **Portuguese of Portugal, informal.** Use the **tu** form (tens, podes, aceitas), greet with
-  "Olá!" or "Olá, boa tarde!", and sign off with nothing.
-- **Very short:** one or two sentences, **at most 160 characters**. No emojis, no "Prezado",
-  no life story.
+- **Portuguese of Portugal, polite and formal.** Use the third person with no pronoun
+  ("Ainda tem…?", "Pode fazer…?", "o seu anúncio"). Never **tu**, and avoid **você**, which
+  sounds abrupt in Portugal. Greet with "Bom dia", "Boa tarde" or "Boa noite" by the time of
+  day.
+- **Sign off** on a new line with `Cumprimentos, Gonçalo Gouveia`.
+- **Very short:** one or two sentences, **at most 160 characters** before the sign-off. No
+  emojis, no "Prezado", no life story.
 - **Name the item** the way the ad does, short ("a PS5 Slim", not the whole title).
 - **Prices as `630€`**, no cents.
 - **Start from a template** in each skill's `templates.md`, and fill every `{placeholder}`.
+- **Your address** (`olx-tracker set olx.my_address "Lisboa"`) goes only into the shipping
+  templates, as "para {morada}". When it isn't set, they leave that part out. It is sent to
+  strangers, so a town or area is enough: no street or door number.
 
 ### PT-PT, not PT-BR
 
 | Write (PT-PT) | Not (PT-BR) |
 |---|---|
-| Olá | Oi |
-| tu tens / podes | você tem / pode |
+| Bom dia / Boa tarde | Oi |
+| Ainda tem? Pode fazer? | Você tem? Você pode? |
 | estou a ver | estou vendo |
 | telemóvel | celular |
 | ir buscar | pegar |
