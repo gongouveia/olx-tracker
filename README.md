@@ -1,6 +1,6 @@
 # 🕵️ olx-tracker
 
-![CI](https://github.com/nikuscs/olx-tracker/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/gongouveia/olx-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gongouveia/olx-tracker/actions/workflows/ci.yml)
 ![Release](https://img.shields.io/github/v/release/nikuscs/olx-tracker)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
@@ -299,6 +299,19 @@ Works with all OLX.pt regions:
 
 - [⚖️ kante-kusta](https://github.com/nikuscs/kante-kusta) - KuantoKusta.pt price comparison CLI
 - [🦎 amz-crawler](https://github.com/nikuscs/amz-crawler) - Search Amazon with TLS fingerprinting, compare EU prices
+
+## Before Opening a PR
+
+CI runs only after a merge to `main`, not on pull requests or on demand. Run the same checks locally before asking for review:
+
+```bash
+export RUSTFLAGS=-Dwarnings
+cargo fmt --all -- --check
+cargo clippy --all-targets
+cargo test
+```
+
+If a run on `main` fails, fix it before the next merge.
 
 ## License
 
