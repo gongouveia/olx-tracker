@@ -227,6 +227,8 @@ mod tests {
             api_key: Some("test_key".into()),
             timeout: std::time::Duration::from_secs(30),
             daemon: Arc::new(tokio::sync::Mutex::new(None)),
+            sender: Arc::new(crate::server::sender::fake::FakeSender::default()),
+            send_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 

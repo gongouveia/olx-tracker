@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::{
     Router,
@@ -13,6 +14,7 @@ use tower::ServiceExt;
 use crate::campaign::{CampaignStatus, Intent};
 use crate::config::Config;
 use crate::db::{Database, NewCampaign};
+use crate::server::sender::fake::FakeSender;
 use crate::server::{AppState, build_app};
 
 const SECRET: &str = "secret-key";
@@ -27,24 +29,32 @@ const CREDENTIALS_FILE: &str = "credentials.toml";
 struct Harness {
     dir: TempDir,
     state: AppState,
+    sender: Arc<FakeSender>,
 }
 
 impl Harness {
     fn new(api_key: Option<&str>) -> Self {
+        Self::with_sender(api_key, FakeSender::default())
+    }
+
+    fn with_sender(api_key: Option<&str>, sender: FakeSender) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("olx.db").to_string_lossy().to_string();
         let mut config = Config::minimal();
         config.api.base_url = Some(CLOSED_PORT_URL.to_string());
         config.api.max_retries = 0;
+        let sender = Arc::new(sender);
         let state = AppState {
             db_path,
             config,
             config_path: dir.path().join("config.toml"),
             api_key: api_key.map(Into::into),
             timeout: std::time::Duration::from_secs(5),
-            daemon: std::sync::Arc::new(tokio::sync::Mutex::new(None)),
+            daemon: Arc::new(tokio::sync::Mutex::new(None)),
+            sender: sender.clone(),
+            send_lock: Arc::new(tokio::sync::Mutex::new(())),
         };
-        Self { dir, state }
+        Self { dir, state, sender }
     }
 
     fn db(&self) -> Database {
@@ -113,6 +123,41 @@ impl Harness {
             search_id,
         })
         .unwrap()
+    }
+
+    /// A listing with a real-looking OLX ad link, which the sender accepts
+    fn seed_ad(&self, id: i64) -> String {
+        let url = format!("https://www.olx.pt/d/anuncio/tv-xiaomi-55-ID{id}.html");
+        let db = self.db();
+        db.upsert_listing(
+            id,
+            1,
+            "Xiaomi TV 55",
+            Some(240.0),
+            "EUR",
+            &url,
+            Some("Coimbra"),
+            None,
+            None,
+        )
+        .unwrap();
+        db.update_search_stats(1).unwrap();
+        url
+    }
+
+    fn connect_olx(&self) {
+        std::fs::write(self.path(CREDENTIALS_FILE), "[olx]\naccess_token = \"token-123\"\n")
+            .unwrap();
+    }
+
+    /// The draft text the Draft button shows for a listing, as the browser would submit it
+    async fn draft_text(&self, listing_id: i64) -> String {
+        let page =
+            body_text(self.post(&format!("/campaigns/1/listings/{listing_id}/draft"), &[]).await)
+                .await;
+        let start = page.find("readonly>").expect("no draft text") + "readonly>".len();
+        let end = page[start..].find("</textarea>").unwrap() + start;
+        unescape(&page[start..end])
     }
 
     fn seed_listing(&self, id: i64, title: &str, price: f64) {
@@ -450,7 +495,7 @@ async fn test_draft_message_is_recorded_and_shows_the_count_and_no_send_button()
     let events = harness.db().list_campaign_events(1).unwrap();
     assert!(html.contains("characters before the sign-off"), "{html}");
     assert!(html.contains("Nothing is sent."), "{html}");
-    assert!(!html.to_lowercase().contains("send"), "{html}");
+    assert!(!html.contains("Send to seller") && !html.contains("/send"), "{html}");
     assert_eq!(events.len(), 1);
 }
 
@@ -681,4 +726,120 @@ impl Harness {
             .unwrap();
         self.send(request).await
     }
+}
+
+fn unescape(html: &str) -> String {
+    html.replace("&#x27;", "'")
+        .replace("&#39;", "'")
+        .replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn send_uri(listing_id: i64) -> String {
+    format!("/campaigns/1/listings/{listing_id}/send")
+}
+
+#[tokio::test]
+async fn test_send_button_shows_only_when_olx_is_connected() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_ad(10);
+    let before = body_text(harness.post("/campaigns/1/listings/10/draft", &[]).await).await;
+    harness.connect_olx();
+
+    let after = body_text(harness.post("/campaigns/1/listings/10/draft", &[]).await).await;
+
+    assert!(!before.contains("Send to seller"), "{before}");
+    assert!(after.contains("Send to seller"), "{after}");
+}
+
+#[tokio::test]
+async fn test_send_sends_the_draft_once_and_records_it() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    let url = harness.seed_ad(10);
+    harness.connect_olx();
+    let text = harness.draft_text(10).await;
+
+    let page = body_text(harness.post(&send_uri(10), &[("text", &text)]).await).await;
+    let history = body_text(harness.get("/campaigns/1", None).await).await;
+
+    assert!(page.contains("Sent ✓"), "{page}");
+    assert_eq!(harness.sender.calls(), vec![(url, text)]);
+    assert!(history.contains("Message sent"), "{history}");
+}
+
+#[tokio::test]
+async fn test_send_refuses_text_that_is_not_the_draft() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_ad(10);
+    harness.connect_olx();
+
+    let page =
+        body_text(harness.post(&send_uri(10), &[("text", "Olá, vendes por 50€?")]).await).await;
+
+    assert!(page.contains("The draft changed. Draft it again."), "{page}");
+    assert_eq!(harness.sender.calls(), Vec::<(String, String)>::new());
+}
+
+#[tokio::test]
+async fn test_send_refuses_a_second_message_for_the_same_listing() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_ad(10);
+    harness.connect_olx();
+    let text = harness.draft_text(10).await;
+    harness.post(&send_uri(10), &[("text", &text)]).await;
+
+    let page = body_text(harness.post(&send_uri(10), &[("text", &text)]).await).await;
+
+    assert!(page.contains("Already sent"), "{page}");
+    assert_eq!(harness.sender.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn test_send_waits_two_minutes_between_messages() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_ad(10);
+    harness.seed_ad(11);
+    harness.connect_olx();
+    let first = harness.draft_text(10).await;
+    let second = harness.draft_text(11).await;
+    harness.post(&send_uri(10), &[("text", &first)]).await;
+
+    let page = body_text(harness.post(&send_uri(11), &[("text", &second)]).await).await;
+
+    assert!(page.contains("Next message allowed in"), "{page}");
+    assert_eq!(harness.sender.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn test_send_error_is_shown_and_nothing_is_recorded() {
+    let harness = Harness::with_sender(None, FakeSender::failing("The chat box did not open"));
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_ad(10);
+    harness.connect_olx();
+    let text = harness.draft_text(10).await;
+
+    let page = body_text(harness.post(&send_uri(10), &[("text", &text)]).await).await;
+
+    assert!(page.contains("Not sent: The chat box did not open"), "{page}");
+    assert!(!harness.db().message_sent_for(10).unwrap());
+}
+
+#[tokio::test]
+async fn test_send_without_olx_connected_is_refused() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_ad(10);
+    let text = harness.draft_text(10).await;
+
+    let page = body_text(harness.post(&send_uri(10), &[("text", &text)]).await).await;
+
+    assert!(page.contains("OLX is not connected"), "{page}");
+    assert_eq!(harness.sender.calls(), Vec::<(String, String)>::new());
 }

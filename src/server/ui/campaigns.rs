@@ -10,7 +10,7 @@ use crate::campaign::wizard::{self, Answers, Step};
 use crate::campaign::{CampaignStatus, EventKind};
 use crate::db::{Campaign, Database, Listing, NewCampaign, Search};
 use crate::matches_price_range;
-use crate::negotiation::MIN_MARKET_LISTINGS;
+use crate::negotiation::{Draft, MIN_MARKET_LISTINGS};
 use crate::preferences::Preferences;
 use crate::server::AppState;
 use crate::server::daemon::run_searches_blocking;
@@ -234,15 +234,30 @@ pub async fn draft(
     let db = open_db(&state)?;
     let campaign = load_campaign(&db, id)?;
     let listing = load_listing(&db, &campaign, listing_id)?;
-    let average = market_average(&db, campaign.search_id)?;
-    let prefs = Preferences::load(&super::settings::settings_store(&state))?;
-    let opportunity = assess(listing, average);
-    let result = pitch(&opportunity, campaign.intent, average, campaign.ceiling)
-        .and_then(|pitch| views::pitch_message(pitch, &prefs, current_hour()));
+    let result = draft_for(&state, &db, &campaign, listing)?;
     if result.is_ok() {
         db.record_campaign_event(id, EventKind::DraftCreated, Some(listing_id), None)?;
     }
-    render(&DraftFragment { draft: views::draft_view(format!("draft-{listing_id}"), result) })
+    let send = views::SendView {
+        connected: views::olx_connected(&state)?,
+        sent: db.message_sent_for(listing_id)?,
+        url: format!("/campaigns/{id}/listings/{listing_id}/send"),
+    };
+    render(&DraftFragment { draft: views::draft_view(format!("draft-{listing_id}"), result), send })
+}
+
+/// The first message for `listing`, as the Draft button shows it and the Send button sends it
+pub(super) fn draft_for(
+    state: &AppState,
+    db: &Database,
+    campaign: &Campaign,
+    listing: Listing,
+) -> anyhow::Result<Result<Draft, &'static str>> {
+    let average = market_average(db, campaign.search_id)?;
+    let prefs = Preferences::load(&super::settings::settings_store(state))?;
+    let opportunity = assess(listing, average);
+    Ok(pitch(&opportunity, campaign.intent, average, campaign.ceiling)
+        .and_then(|pitch| views::pitch_message(pitch, &prefs, current_hour())))
 }
 
 pub async fn skip(
@@ -357,7 +372,7 @@ fn create_campaign(
     Ok((campaign_id, search_id))
 }
 
-fn load_campaign(db: &Database, id: i64) -> Result<Campaign, UiError> {
+pub(super) fn load_campaign(db: &Database, id: i64) -> Result<Campaign, UiError> {
     db.get_campaign(id)?.ok_or_else(|| UiError::not_found("Campaign not found."))
 }
 
@@ -366,7 +381,11 @@ fn load_search(db: &Database, campaign: &Campaign) -> Result<Search, UiError> {
         .ok_or_else(|| UiError::not_found("The tracked search of this campaign is missing."))
 }
 
-fn load_listing(db: &Database, campaign: &Campaign, listing_id: i64) -> Result<Listing, UiError> {
+pub(super) fn load_listing(
+    db: &Database,
+    campaign: &Campaign,
+    listing_id: i64,
+) -> Result<Listing, UiError> {
     db.get_listing(listing_id)?
         .filter(|listing| listing.search_id == campaign.search_id)
         .ok_or_else(|| UiError::not_found("Listing not found in this campaign."))
@@ -386,6 +405,7 @@ fn opportunities_view(
 ) -> anyhow::Result<OpportunitiesView> {
     let average = market_average(db, campaign.search_id)?;
     let skipped = db.skipped_listing_ids(campaign.id)?;
+    let sent = db.sent_listing_ids()?;
     let deleted = db.dismissed_listings()?;
     let assessed: Vec<Opportunity> = db
         .get_listings_for_search(campaign.search_id)?
@@ -404,7 +424,7 @@ fn opportunities_view(
             url: item.url,
         })
         .collect();
-    Ok(views::opportunities(campaign, filter, total, average, shown, hidden))
+    Ok(views::opportunities(campaign, filter, total, average, shown, hidden, &sent))
 }
 
 async fn live_count_text(state: &AppState, answers: &Answers) -> String {

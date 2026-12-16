@@ -1,21 +1,24 @@
 use std::io::{BufRead, Write};
 
 use anyhow::{Context, Result, bail};
+use chrono::{DateTime, Utc};
 
-use olx_tracker::Secret;
 use olx_tracker::api::RetryPolicy;
-use olx_tracker::auth::CredentialStore;
+use olx_tracker::auth::{CredentialStore, jwt};
 use olx_tracker::llm::API_KEY_PREFIX;
 use olx_tracker::llm::client::OPENROUTER_BASE_URL;
 use olx_tracker::notify::google_chat::validate_webhook_url;
 use olx_tracker::settings::SettingsStore;
+use olx_tracker::{Config, Secret};
 
+pub const ACCESS_TOKEN_KEY: &str = "olx.access_token";
 pub const MY_ADDRESS_KEY: &str = "olx.my_address";
 pub const GOOGLE_CHAT_KEY: &str = "olx.google_chat";
 pub const LLM_API_KEY_KEY: &str = "llm.api_key";
 pub const LLM_PROVIDER_KEY: &str = "llm.provider";
 pub const LLM_MODEL_KEY: &str = "llm.model";
-const KNOWN_KEYS: &str = "olx.my_address, olx.google_chat, llm.api_key, llm.provider, llm.model";
+const KNOWN_KEYS: &str =
+    "olx.access_token, olx.my_address, olx.google_chat, llm.api_key, llm.provider, llm.model";
 const READABLE_KEYS: &str = "olx.my_address, llm.provider, llm.model";
 const MAX_ADDRESS_CHARS: usize = 100;
 
@@ -25,8 +28,16 @@ pub struct Stores {
     pub settings: SettingsStore,
 }
 
-pub fn cmd_set(stores: &Stores, key: &str, value: Option<String>) -> Result<()> {
+pub fn cmd_set(stores: &Stores, config: &Config, key: &str, value: Option<String>) -> Result<()> {
     let message = match key {
+        ACCESS_TOKEN_KEY => {
+            // Without a value the token is read from stdin, which keeps it out of shell history
+            let raw = match value {
+                Some(value) => value,
+                None => read_line("Paste the OLX access token, then press Enter: ")?,
+            };
+            save_token(&stores.credentials, config, &parse_token(&raw)?, Utc::now())?
+        }
         MY_ADDRESS_KEY => {
             let raw = match value {
                 Some(value) => value,
@@ -73,7 +84,7 @@ fn get_value(stores: &Stores, key: &str) -> Result<Option<String>> {
     match key {
         MY_ADDRESS_KEY => stores.settings.my_address(),
         LLM_PROVIDER_KEY => stores.settings.llm_provider(),
-        GOOGLE_CHAT_KEY | LLM_API_KEY_KEY => bail!(
+        ACCESS_TOKEN_KEY | GOOGLE_CHAT_KEY | LLM_API_KEY_KEY => bail!(
             "{key} is a secret and is never printed. Run `olx-tracker set {key}` to replace it"
         ),
         _ => bail!("Unknown setting {key:?}. Readable: {READABLE_KEYS}"),
@@ -86,6 +97,50 @@ fn read_line(prompt: &str) -> Result<String> {
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line).context("Failed to read the value")?;
     Ok(line)
+}
+
+/// Accepts the token as copied from the browser's developer tools, with or without a `Bearer ` prefix
+fn parse_token(raw: &str) -> Result<Secret> {
+    let trimmed = raw.trim();
+    let token = trimmed.strip_prefix("Bearer ").unwrap_or(trimmed).trim();
+    if token.is_empty() {
+        bail!("The token is empty");
+    }
+    if !token.bytes().all(|b| b.is_ascii_graphic()) {
+        bail!("The token contains spaces or line breaks: copy it again as one piece");
+    }
+    Ok(Secret::new(token))
+}
+
+/// Saves the token and says until when it works. Refuses one that has already expired.
+pub fn save_token(
+    store: &CredentialStore,
+    config: &Config,
+    token: &Secret,
+    now: DateTime<Utc>,
+) -> Result<String> {
+    let expires = jwt::expires_at(token.expose());
+    if let Some(expired_at) = expires.filter(|at| *at <= now) {
+        bail!("This token expired at {expired_at}. Copy a fresh one, or run `olx-tracker login`");
+    }
+    store.save_access_token(token)?;
+
+    let mut message = format!("Saved the OLX access token to {}.", store.path().display());
+    match expires {
+        Some(at) => message.push_str(&format!(
+            " It works until {} UTC ({} min from now); after that searches run without it.",
+            at.format("%Y-%m-%d %H:%M"),
+            (at - now).num_minutes()
+        )),
+        None => message.push_str(" Its expiry date is unknown."),
+    }
+    if config.auth.bearer_token.is_some() {
+        message.push_str(
+            "\nNote: [auth] bearer_token in the config file is set and takes precedence; \
+             remove it to use this token.",
+        );
+    }
+    Ok(message)
 }
 
 /// Saves the address the negotiation templates offer to ship to; an empty value clears it
@@ -175,6 +230,8 @@ fn save_llm_model(store: &SettingsStore, raw: &str) -> Result<String> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use olx_tracker::auth::CREDENTIALS_FILE;
     use olx_tracker::settings::SETTINGS_FILE;
 
@@ -190,7 +247,8 @@ pub mod tests {
     #[test]
     fn test_set_rejects_unknown_key() {
         let (_dir, stores) = temp_stores();
-        let err = cmd_set(&stores, "olx.password", Some("x".into())).unwrap_err();
+        let err =
+            cmd_set(&stores, &Config::minimal(), "olx.password", Some("x".into())).unwrap_err();
         assert!(err.to_string().contains("Unknown setting"), "{err}");
         assert!(!stores.credentials.path().exists());
         assert!(!stores.settings.path().exists());
@@ -200,7 +258,7 @@ pub mod tests {
     fn test_set_then_get_address() {
         let (_dir, stores) = temp_stores();
 
-        cmd_set(&stores, MY_ADDRESS_KEY, Some("  Lisboa  ".into())).unwrap();
+        cmd_set(&stores, &Config::minimal(), MY_ADDRESS_KEY, Some("  Lisboa  ".into())).unwrap();
 
         assert_eq!(get_value(&stores, MY_ADDRESS_KEY).unwrap().as_deref(), Some("Lisboa"));
         assert!(!stores.credentials.path().exists());
@@ -247,7 +305,8 @@ pub mod tests {
     fn test_set_saves_google_chat_as_secret() {
         let (_dir, stores) = temp_stores();
 
-        cmd_set(&stores, GOOGLE_CHAT_KEY, Some(format!(" {CHAT_URL}\n"))).unwrap();
+        cmd_set(&stores, &Config::minimal(), GOOGLE_CHAT_KEY, Some(format!(" {CHAT_URL}\n")))
+            .unwrap();
 
         assert_eq!(stores.credentials.google_chat().unwrap().unwrap().expose(), CHAT_URL);
         assert!(!stores.settings.path().exists());
@@ -258,7 +317,8 @@ pub mod tests {
         let (_dir, stores) = temp_stores();
         let raw = "https://example.com/v1/spaces/A/messages?key=k&token=secret-token";
 
-        let err = cmd_set(&stores, GOOGLE_CHAT_KEY, Some(raw.into())).unwrap_err();
+        let err =
+            cmd_set(&stores, &Config::minimal(), GOOGLE_CHAT_KEY, Some(raw.into())).unwrap_err();
 
         assert!(err.to_string().contains("must look like"), "{err}");
         assert!(!err.to_string().contains("secret-token"), "{err}");
@@ -300,7 +360,8 @@ pub mod tests {
     fn test_set_saves_llm_key_as_secret() {
         let (_dir, stores) = temp_stores();
 
-        cmd_set(&stores, LLM_API_KEY_KEY, Some(format!(" {OR_KEY}\n"))).unwrap();
+        cmd_set(&stores, &Config::minimal(), LLM_API_KEY_KEY, Some(format!(" {OR_KEY}\n")))
+            .unwrap();
 
         assert_eq!(stores.credentials.llm_api_key().unwrap().unwrap().expose(), OR_KEY);
         assert!(!stores.settings.path().exists());
@@ -310,7 +371,9 @@ pub mod tests {
     fn test_set_rejects_llm_key_with_bad_prefix_and_writes_nothing() {
         let (_dir, stores) = temp_stores();
 
-        let err = cmd_set(&stores, LLM_API_KEY_KEY, Some("sk-ant-secret-key".into())).unwrap_err();
+        let err =
+            cmd_set(&stores, &Config::minimal(), LLM_API_KEY_KEY, Some("sk-ant-secret-key".into()))
+                .unwrap_err();
 
         assert!(err.to_string().contains("sk-or-"), "{err}");
         assert!(!err.to_string().contains("secret-key"), "{err}");
@@ -343,12 +406,13 @@ pub mod tests {
     fn test_provider_set_get_clear_and_validation() {
         let (_dir, stores) = temp_stores();
 
-        cmd_set(&stores, LLM_PROVIDER_KEY, Some(" anthropic ".into())).unwrap();
-        let bad = cmd_set(&stores, LLM_PROVIDER_KEY, Some("Anthropic/".into())).unwrap_err();
+        cmd_set(&stores, &Config::minimal(), LLM_PROVIDER_KEY, Some(" anthropic ".into())).unwrap();
+        let bad = cmd_set(&stores, &Config::minimal(), LLM_PROVIDER_KEY, Some("Anthropic/".into()))
+            .unwrap_err();
 
         assert!(bad.to_string().contains("lowercase"), "{bad}");
         assert_eq!(get_value(&stores, LLM_PROVIDER_KEY).unwrap().as_deref(), Some("anthropic"));
-        cmd_set(&stores, LLM_PROVIDER_KEY, Some(String::new())).unwrap();
+        cmd_set(&stores, &Config::minimal(), LLM_PROVIDER_KEY, Some(String::new())).unwrap();
         assert_eq!(get_value(&stores, LLM_PROVIDER_KEY).unwrap(), None);
     }
 
@@ -363,5 +427,72 @@ pub mod tests {
         assert!(bad.to_string().contains("OpenRouter id"), "{bad}");
         assert!(cleared.contains("automatically"), "{cleared}");
         assert_eq!(stores.settings.llm_model().unwrap(), None);
+    }
+
+    fn jwt_expiring(at: DateTime<Utc>) -> String {
+        let payload = URL_SAFE_NO_PAD.encode(format!(r#"{{"exp":{}}}"#, at.timestamp()));
+        format!("e30.{payload}.sig")
+    }
+
+    fn now() -> DateTime<Utc> {
+        DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+    }
+
+    #[test]
+    fn test_parse_token_accepts_devtools_copies() {
+        assert_eq!(parse_token("  abc.def.ghi\n").unwrap().expose(), "abc.def.ghi");
+        assert_eq!(parse_token("Bearer abc.def.ghi").unwrap().expose(), "abc.def.ghi");
+    }
+
+    #[test]
+    fn test_parse_token_rejects_empty_and_broken() {
+        assert!(parse_token("  \n").unwrap_err().to_string().contains("empty"));
+        assert!(parse_token("abc\ndef").unwrap_err().to_string().contains("one piece"));
+    }
+
+    #[test]
+    fn test_set_saves_token() {
+        let (_dir, stores) = temp_stores();
+        let store = &stores.credentials;
+        cmd_set(&stores, &Config::minimal(), ACCESS_TOKEN_KEY, Some("Bearer opaque".into()))
+            .unwrap();
+        assert_eq!(store.access_token().unwrap().unwrap().expose(), "opaque");
+    }
+
+    #[test]
+    fn test_save_reports_expiry() {
+        let (_dir, stores) = temp_stores();
+        let store = &stores.credentials;
+        let token = Secret::new(jwt_expiring(now() + chrono::TimeDelta::minutes(20)));
+
+        let message = save_token(store, &Config::minimal(), &token, now()).unwrap();
+
+        assert!(message.contains("(20 min from now)"), "{message}");
+        assert!(!message.contains(token.expose()), "{message}");
+    }
+
+    #[test]
+    fn test_save_refuses_expired_token() {
+        let (_dir, stores) = temp_stores();
+        let store = &stores.credentials;
+        let token = Secret::new(jwt_expiring(now() - chrono::TimeDelta::minutes(1)));
+
+        let err = save_token(store, &Config::minimal(), &token, now()).unwrap_err();
+
+        assert!(err.to_string().contains("expired"), "{err}");
+        assert!(!store.path().exists());
+    }
+
+    #[test]
+    fn test_save_warns_when_config_token_wins() {
+        let (_dir, stores) = temp_stores();
+        let store = &stores.credentials;
+        let mut config = Config::minimal();
+        config.auth.bearer_token = Some("from-config".into());
+
+        let message = save_token(store, &config, &Secret::new("opaque"), now()).unwrap();
+
+        assert!(message.contains("Its expiry date is unknown"), "{message}");
+        assert!(message.contains("takes precedence"), "{message}");
     }
 }

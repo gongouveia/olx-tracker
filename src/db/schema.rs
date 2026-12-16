@@ -9,6 +9,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/V2__campaigns.sql")),
         M::up(include_str!("../../migrations/V3__dismissed_listings.sql")),
         M::up(include_str!("../../migrations/V4__allow_deleted_event.sql")),
+        M::up(include_str!("../../migrations/V5__message_sent_event.sql")),
     ])
 }
 

@@ -175,6 +175,40 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(ids)
     }
+
+    /// Listings a message was sent for, in any campaign
+    pub fn sent_listing_ids(&self) -> Result<Vec<i64>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT listing_id FROM campaign_events
+             WHERE kind = ?1 AND listing_id IS NOT NULL ORDER BY listing_id",
+        )?;
+        let ids = stmt
+            .query_map(params![EventKind::MessageSent.as_str()], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ids)
+    }
+
+    pub fn message_sent_for(&self, listing_id: i64) -> Result<bool> {
+        let found: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM campaign_events WHERE kind = ?1 AND listing_id = ?2 LIMIT 1",
+                params![EventKind::MessageSent.as_str(), listing_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
+    /// When the latest message was sent, in any campaign (`YYYY-MM-DD HH:MM:SS`, UTC)
+    pub fn last_message_sent_at(&self) -> Result<Option<String>> {
+        let latest: Option<String> = self.conn.query_row(
+            "SELECT MAX(created_at) FROM campaign_events WHERE kind = ?1",
+            params![EventKind::MessageSent.as_str()],
+            |row| row.get(0),
+        )?;
+        Ok(latest)
+    }
 }
 
 fn map_campaign(row: &Row) -> rusqlite::Result<Campaign> {
@@ -312,6 +346,29 @@ mod tests {
         assert_eq!(kinds, vec![EventKind::Launched, EventKind::Skipped, EventKind::Paused]);
     }
 
+    #[test]
+    fn test_sent_messages_are_found_across_campaigns() {
+        let db = Database::open_in_memory().unwrap();
+        let search_id = search(&db);
+        let first = db.create_campaign(&new_campaign(search_id)).unwrap();
+        let second = db.create_campaign(&new_campaign(search_id)).unwrap();
+        db.record_campaign_event(first, EventKind::MessageSent, Some(7), None).unwrap();
+        db.record_campaign_event(second, EventKind::MessageSent, Some(3), None).unwrap();
+        db.record_campaign_event(second, EventKind::Skipped, Some(9), None).unwrap();
+
+        assert_eq!(db.sent_listing_ids().unwrap(), vec![3, 7]);
+        assert!(db.message_sent_for(7).unwrap());
+        assert!(!db.message_sent_for(9).unwrap());
+        assert!(db.last_message_sent_at().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_no_message_sent_yet() {
+        let db = Database::open_in_memory().unwrap();
+        assert_eq!(db.last_message_sent_at().unwrap(), None);
+        assert_eq!(db.sent_listing_ids().unwrap(), Vec::<i64>::new());
+    }
+
     fn sample_listing(id: i64, title: &str) -> Listing {
         Listing {
             id,
@@ -342,6 +399,7 @@ mod tests {
             EventKind::Skipped,
             EventKind::Deleted,
             EventKind::MarkedBought,
+            EventKind::MessageSent,
         ];
         for kind in all {
             db.record_campaign_event(id, kind, Some(1), None).unwrap();

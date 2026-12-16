@@ -337,6 +337,47 @@ experimental variants are skipped). The list is cached for 24 hours in `llm_mode
 next to `settings.toml`; if it can't be fetched, a built-in default per provider is used
 (`anthropic/claude-haiku-5.5`, `openai/gpt-5-nano`).
 
+### OLX Access Token
+
+Search is public, so no token is needed to track listings. For features tied to your account,
+give the tracker a token one of two ways:
+
+```bash
+# 1. Sign in by hand in a browser window the tracker opens; it picks up the token itself
+olx-tracker login
+
+# 2. Paste a token copied from your browser's developer tools (prompted, so it stays
+#    out of shell history)
+olx-tracker set olx.access_token
+```
+
+`login` opens Chrome, Edge or Chromium (or the one given with `--browser` / `OLX_BROWSER`)
+on the OLX login page, using its own profile in `.olx-browser-profile/`. You type your username
+and password there yourself; the tracker never sees them. Once OLX issues a token, the tracker
+saves it and closes the window. The profile keeps you signed in, so running `login` again later
+usually fetches a fresh token without asking for your password.
+
+The token is saved to `credentials.toml` beside the config file. OLX tokens last about 20
+minutes; once one expires the tracker stops sending it and keeps searching without it, so run
+`login` again when you need account features. A running `daemon` or `serve` picks up a new
+token without a restart. `[auth] bearer_token` in `config.toml` takes precedence over the saved
+token.
+
+Both `credentials.toml` and `.olx-browser-profile/` hold credentials and are gitignored: never
+commit or share them.
+
+### Message a Seller
+
+```bash
+olx-tracker login     # once, so the browser window is signed in
+olx-tracker message "https://www.olx.pt/d/anuncio/..." "Olá! Ainda está disponível?"
+```
+
+`message` opens the ad in the same browser window as `login`, clicks the chat button and types
+your text. It then shows the message and asks `Send it to the seller? [y/N]`; only `y` sends it.
+It checks that OLX took the message, then closes the window. One command sends one message: the
+daemon never messages sellers.
+
 ### Retries
 
 Requests to OLX that fail for transient reasons (timeouts, dropped connections,

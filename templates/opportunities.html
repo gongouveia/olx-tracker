@@ -42,6 +42,9 @@
           {% for flag in card.flags %}
           <span class="tag flag">{{ flag }}</span>
           {% endfor %}
+          {% if card.sent %}
+          <span class="tag good">Sent</span>
+          {% endif %}
         </div>
         <p class="reason">{{ card.reason }}</p>
         <div class="actions" id="actions-{{ card.listing_id }}">

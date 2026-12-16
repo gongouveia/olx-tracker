@@ -2,12 +2,14 @@
 
 These rules apply to every AI agent working in this repository, and to humans too. Real
 credentials in this project are the OLX bearer token, Discord and generic webhook URLs (the URL
-*is* the credential), the `serve` API key, and proxy usernames and passwords.
+*is* the credential), the `serve` API key, and proxy usernames and passwords. `credentials.toml`
+holds the stored OLX token, and `.olx-browser-profile/` holds the OLX session cookies of the
+`login` window.
 
 ## Never read them
 
-- Do not open, `cat`, grep or paste `config.toml`, `.env*`, `credentials*`, `secrets.*`, `*.pem`
-  or `*.key`. Use `config.example.toml` to learn the structure.
+- Do not open, `cat`, grep or paste `config.toml`, `.env*`, `credentials*`, `secrets.*`, `*.pem`,
+  `*.key` or anything in `.olx-browser-profile/`. Use `config.example.toml` to learn the structure.
   `.claude/settings.json` denies these reads for Claude Code. That is a seatbelt, not a
   guarantee, so follow the rule even where no setting enforces it.
 - Do not dump the environment (`env`, `printenv`, `set`) to look for a value.
@@ -32,6 +34,7 @@ credentials in this project are the OLX bearer token, Discord and generic webhoo
 - Mask URL userinfo with `mask_proxy_credentials` before logging a proxy URL.
 - Error messages name the setting (`auth.bearer_token`), never the value.
 - Compare API keys with `Secret::matches`, not `==`.
+- Never log cookie values or tokens read from the browser in `auth::login`; count them at most.
 - Every new credential path gets a test asserting that the value does not appear in
   `format!("{x:?}")` or in the error chain (`format!("{err:?}")`).
 

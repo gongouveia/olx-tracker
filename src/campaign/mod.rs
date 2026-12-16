@@ -82,6 +82,7 @@ pub enum EventKind {
     Skipped,
     Deleted,
     MarkedBought,
+    MessageSent,
 }
 
 impl EventKind {
@@ -94,6 +95,7 @@ impl EventKind {
             Self::Skipped => "skipped",
             Self::Deleted => "deleted",
             Self::MarkedBought => "marked_bought",
+            Self::MessageSent => "message_sent",
         }
     }
 
@@ -106,6 +108,7 @@ impl EventKind {
             Self::Skipped => "Skipped an opportunity",
             Self::Deleted => "Deleted an opportunity",
             Self::MarkedBought => "Marked as bought",
+            Self::MessageSent => "Message sent",
         }
     }
 
@@ -118,6 +121,7 @@ impl EventKind {
             "skipped" => Some(Self::Skipped),
             "deleted" => Some(Self::Deleted),
             "marked_bought" => Some(Self::MarkedBought),
+            "message_sent" => Some(Self::MessageSent),
             _ => None,
         }
     }
