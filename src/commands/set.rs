@@ -4,12 +4,14 @@ use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 
 use olx_tracker::auth::{CredentialStore, jwt};
+use olx_tracker::notify::google_chat::validate_webhook_url;
 use olx_tracker::settings::SettingsStore;
 use olx_tracker::{Config, Secret};
 
 pub const ACCESS_TOKEN_KEY: &str = "olx.access_token";
 pub const MY_ADDRESS_KEY: &str = "olx.my_address";
-const KNOWN_KEYS: &str = "olx.access_token, olx.my_address";
+pub const GOOGLE_CHAT_KEY: &str = "olx.google_chat";
+const KNOWN_KEYS: &str = "olx.access_token, olx.my_address, olx.google_chat";
 const MAX_ADDRESS_CHARS: usize = 100;
 
 /// Where `set` and `get` keep their values: secrets and plain settings live in separate files
@@ -36,6 +38,13 @@ pub fn cmd_set(stores: &Stores, config: &Config, key: &str, value: Option<String
             };
             save_address(&stores.settings, &raw)?
         }
+        GOOGLE_CHAT_KEY => {
+            let raw = match value {
+                Some(value) => value,
+                None => read_line("Paste the Google Chat webhook URL (empty to clear): ")?,
+            };
+            save_google_chat(&stores.credentials, &raw)?
+        }
         _ => bail!("Unknown setting {key:?}. Settable: {KNOWN_KEYS}"),
     };
     println!("{message}");
@@ -53,9 +62,8 @@ pub fn cmd_get(stores: &Stores, key: &str) -> Result<()> {
 fn get_value(stores: &Stores, key: &str) -> Result<Option<String>> {
     match key {
         MY_ADDRESS_KEY => stores.settings.my_address(),
-        ACCESS_TOKEN_KEY => bail!(
-            "{ACCESS_TOKEN_KEY} is a secret and is never printed. \
-             Run `olx-tracker set {ACCESS_TOKEN_KEY}` to replace it"
+        ACCESS_TOKEN_KEY | GOOGLE_CHAT_KEY => bail!(
+            "{key} is a secret and is never printed. Run `olx-tracker set {key}` to replace it"
         ),
         _ => bail!("Unknown setting {key:?}. Readable: {MY_ADDRESS_KEY}"),
     }
@@ -91,6 +99,18 @@ fn save_address(store: &SettingsStore, raw: &str) -> Result<String> {
          a town or area is enough, never your street or door number.",
         store.path().display()
     ))
+}
+
+/// Saves the Google Chat webhook URL as a secret; an empty value clears it
+fn save_google_chat(store: &CredentialStore, raw: &str) -> Result<String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        store.set_google_chat(None)?;
+        return Ok(format!("Cleared {GOOGLE_CHAT_KEY}."));
+    }
+    let url = validate_webhook_url(raw)?;
+    store.set_google_chat(Some(&url))?;
+    Ok(format!("Saved {GOOGLE_CHAT_KEY} to {}.", store.path().display()))
 }
 
 /// Accepts the token as copied from the browser's developer tools, with or without a `Bearer ` prefix
@@ -253,6 +273,57 @@ mod tests {
 
         assert!(err.to_string().contains("never printed"), "{err}");
         assert!(!err.to_string().contains("opaque"), "{err}");
+    }
+
+    const CHAT_URL: &str =
+        "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=k1&token=secret-token";
+
+    #[test]
+    fn test_set_saves_google_chat_as_secret() {
+        let (_dir, stores) = temp_stores();
+
+        cmd_set(&stores, &Config::minimal(), GOOGLE_CHAT_KEY, Some(format!(" {CHAT_URL}\n")))
+            .unwrap();
+
+        assert_eq!(stores.credentials.google_chat().unwrap().unwrap().expose(), CHAT_URL);
+        assert!(!stores.settings.path().exists());
+    }
+
+    #[test]
+    fn test_set_rejects_invalid_google_chat_url() {
+        let (_dir, stores) = temp_stores();
+        let raw = "https://example.com/v1/spaces/A/messages?key=k&token=secret-token";
+
+        let err =
+            cmd_set(&stores, &Config::minimal(), GOOGLE_CHAT_KEY, Some(raw.into())).unwrap_err();
+
+        assert!(err.to_string().contains("must look like"), "{err}");
+        assert!(!err.to_string().contains("secret-token"), "{err}");
+        assert!(!stores.credentials.path().exists());
+    }
+
+    #[test]
+    fn test_empty_google_chat_clears_it_and_keeps_token() {
+        let (_dir, stores) = temp_stores();
+        stores.credentials.save_access_token(&Secret::new("opaque")).unwrap();
+        save_google_chat(&stores.credentials, CHAT_URL).unwrap();
+
+        let message = save_google_chat(&stores.credentials, "  \n").unwrap();
+
+        assert!(message.starts_with("Cleared"), "{message}");
+        assert!(stores.credentials.google_chat().unwrap().is_none());
+        assert_eq!(stores.credentials.access_token().unwrap().unwrap().expose(), "opaque");
+    }
+
+    #[test]
+    fn test_get_never_prints_google_chat() {
+        let (_dir, stores) = temp_stores();
+        save_google_chat(&stores.credentials, CHAT_URL).unwrap();
+
+        let err = get_value(&stores, GOOGLE_CHAT_KEY).unwrap_err();
+
+        assert!(err.to_string().contains("never printed"), "{err}");
+        assert!(!err.to_string().contains("secret-token"), "{err}");
     }
 
     #[test]
