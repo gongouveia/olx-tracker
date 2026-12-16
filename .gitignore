@@ -28,6 +28,7 @@ config.toml
 config.*.toml
 !config.example.toml
 credentials*
+settings.toml
 secrets.*
 *.pem
 *.key
