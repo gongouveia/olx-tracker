@@ -1,5 +1,6 @@
 //! Application state and daemon management
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, oneshot};
@@ -24,6 +25,7 @@ pub struct DaemonHandle {
 pub struct AppState {
     pub db_path: String,
     pub config: Config,
+    pub config_path: PathBuf,
     pub api_key: Option<Secret>,
     pub timeout: Duration,
     pub daemon: Arc<Mutex<Option<DaemonHandle>>>,

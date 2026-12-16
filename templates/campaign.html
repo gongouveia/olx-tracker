@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block main %}
+<section class="page campaign-page">
+  <header class="campaign-head">
+    <div>
+      <h1>{{ campaign.product }}</h1>
+      <p class="muted">{{ campaign.status_label }} · {{ campaign.intent }} · ceiling {{ campaign.ceiling }} · {{ campaign.price }} · {{ campaign.place }} · created {{ campaign.created }}</p>
+    </div>
+    <div class="actions">
+      {% if campaign.status_key == "draft" %}
+      <form method="post" action="/campaigns/{{ campaign.id }}/start"><button type="submit" class="primary">Launch</button></form>
+      {% endif %}
+      {% if campaign.status_key == "running" %}
+      <form method="post" action="/campaigns/{{ campaign.id }}/pause"><button type="submit" class="secondary">Pause</button></form>
+      {% endif %}
+      {% if campaign.status_key == "paused" %}
+      <form method="post" action="/campaigns/{{ campaign.id }}/resume"><button type="submit" class="primary">Resume</button></form>
+      {% endif %}
+      {% if campaign.status_key != "done" %}
+      <form method="post" action="/campaigns/{{ campaign.id }}/check"><button type="submit" class="secondary">Check now</button></form>
+      {% endif %}
+      <form method="post" action="/campaigns/{{ campaign.id }}/copy"><button type="submit" class="secondary">Start new from this</button></form>
+    </div>
+  </header>
+  {% if !notice.is_empty() %}
+  <div class="notice">{{ notice }}</div>
+  {% endif %}
+  <div class="chat campaign-chat">
+    <div class="msg bot">Looking for {{ campaign.product }}. Price: {{ campaign.price }}. Place: {{ campaign.place }}.</div>
+    <div class="msg bot">Intent: {{ campaign.intent }}, ceiling {{ campaign.ceiling }}. Opportunities below are checked on OLX; nothing is sent to a seller unless you copy a draft and send it yourself.</div>
+  </div>
+  {% include "opportunities.html" %}
+  <section class="history">
+    <h2>History</h2>
+    {% if history.is_empty() %}
+    <p class="muted">Nothing recorded yet.</p>
+    {% endif %}
+    <ul>
+      {% for item in history %}
+      <li><span class="when">{{ item.when }}</span> {{ item.label }}{% if !item.detail.is_empty() %} <span class="muted">({{ item.detail }})</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+</section>
+{% endblock %}

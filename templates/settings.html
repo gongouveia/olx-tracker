@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block main %}
+<section class="page settings">
+  <h1>Settings</h1>
+  <p class="muted">Used by every campaign unless a campaign overrides it. A town or area is enough: no street or door number.</p>
+  {% if saved %}
+  <div class="notice ok">Saved.</div>
+  {% endif %}
+  {% if let Some(error) = form.error %}
+  <div class="notice error">{{ error }}</div>
+  {% endif %}
+  <form class="settings-form" method="post" action="/settings" hx-post="/settings/preview" hx-trigger="change" hx-target="#preview" hx-swap="outerHTML">
+    <fieldset>
+      <legend>Location</legend>
+      <label>Town or area <input type="text" name="town" value="{{ form.fields.town }}" maxlength="100"></label>
+      <label>Search radius (km) <input type="number" name="radius_km" value="{{ form.fields.radius_km }}" min="0" max="500"></label>
+      <label>District (OLX region) <input type="text" name="district" value="{{ form.fields.district }}" maxlength="100"></label>
+      <p class="hint">Saved for later use: the radius and district do not filter searches until #12 lands.</p>
+      <label class="check"><input type="checkbox" name="pickup"{% if form.fields.pickup %} checked{% endif %}> I can pick up (drafts offer pickup)</label>
+      <label class="check"><input type="checkbox" name="shipping"{% if form.fields.shipping %} checked{% endif %}> Shipping OK (drafts offer shipping)</label>
+    </fieldset>
+    <fieldset>
+      <legend>Message tone</legend>
+      <label class="check"><input type="radio" name="tone" value="formal"{% if !form.informal %} checked{% endif %}> Formal (recommended): third person, “Ainda tem…? Pode fazer…?”</label>
+      <label class="check"><input type="radio" name="tone" value="informal"{% if form.informal %} checked{% endif %}> Informal: a friendly “Olá”, still polite, never PT-BR</label>
+      <label>Sign-off name <input type="text" name="sign_off" value="{{ form.fields.sign_off }}" maxlength="60"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Preferred payment</legend>
+      <p class="hint">Mentioned in drafts when it helps close a deal. Pick in order of preference.</p>
+      {% for rank in form.ranks %}
+      <label>{{ rank.position }}. <select name="{{ rank.name }}">
+        {% for option in rank.options %}
+        <option value="{{ option.key }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select></label>
+      {% endfor %}
+    </fieldset>
+    <p class="safety">Safety: never pay before seeing the item, never pay through a link sent in the chat, and never share card details or codes. A seller who asks for that is a scam signal: stop and report the ad (#19).</p>
+    <button type="submit" class="primary">Save settings</button>
+  </form>
+  <h2>Preview</h2>
+  {% include "preview.html" %}
+</section>
+{% endblock %}

@@ -23,8 +23,10 @@ mod handlers;
 mod models;
 mod routes;
 mod state;
+mod ui;
 
 use anyhow::Result as AnyResult;
+use std::path::PathBuf;
 use std::time::Duration;
 use tracing::info;
 
@@ -40,6 +42,7 @@ pub async fn serve(
     port: u16,
     api_key: Option<String>,
     timeout_secs: u64,
+    config_path: PathBuf,
 ) -> AnyResult<()> {
     use std::sync::Arc;
     use tokio::sync::Mutex;
@@ -47,6 +50,7 @@ pub async fn serve(
     let state = AppState {
         db_path,
         config: config.clone(),
+        config_path,
         api_key: api_key.map(Into::into),
         timeout: Duration::from_secs(timeout_secs),
         daemon: Arc::new(Mutex::new(None)),
@@ -83,6 +87,7 @@ mod tests {
         AppState {
             db_path,
             config: Config::minimal(),
+            config_path: PathBuf::from("config.toml"),
             api_key: api_key.map(Into::into),
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
@@ -986,6 +991,7 @@ mod tests {
         AppState {
             db_path,
             config,
+            config_path: PathBuf::from("config.toml"),
             api_key: api_key.map(Into::into),
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),

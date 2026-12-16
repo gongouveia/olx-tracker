@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -394,7 +394,16 @@ async fn main() -> Result<()> {
                 .await?;
         }
         Commands::Serve { host, port, api_key, timeout } => {
-            server::serve(db_path.to_string(), &config, host, port, api_key, timeout).await?;
+            server::serve(
+                db_path.to_string(),
+                &config,
+                host,
+                port,
+                api_key,
+                timeout,
+                PathBuf::from(&cli.config),
+            )
+            .await?;
         }
     }
 

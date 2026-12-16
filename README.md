@@ -141,6 +141,25 @@ olx-tracker serve --port 8080 --api-key "$OLX_API_KEY"
 It binds to `127.0.0.1` by default. Without `--api-key` (or `API_KEY`) no authentication is
 required, so do not expose it beyond your machine without one.
 
+#### Campaign UI (first version)
+
+Open `http://127.0.0.1:8080/` in a browser while `serve` runs. The UI is server-rendered (askama
+templates and htmx, vendored and embedded in the binary; no JavaScript build step). It is
+unofficial and not affiliated with OLX.
+
+- **New campaign** asks, step by step, for the product, price range, place, intent (discount or
+  deal) and ceiling, shows how many listings OLX has right now, and saves a running campaign or a
+  draft. The tracked search runs one check when a campaign is launched.
+- **Opportunities** on a campaign page are filterable with chips (URGENT, NEW, GREAT, below
+  average, hide FIXED), a price range and a sort. The list refreshes every 30 seconds.
+- **Draft message** writes a PT-PT first message with the price rules from the negotiation
+  conventions. Nothing is sent: copy the text and paste it into OLX yourself.
+- **Settings** hold your town or area, radius, pickup and shipping, tone, sign-off and ranked
+  payment methods in `settings.toml`, next to `olx.my_address`.
+
+With `--api-key` set, the UI asks for the key once and keeps it in an HttpOnly, SameSite=Strict
+cookie. The UI refuses cross-site form posts.
+
 ### Notifications
 
 Configure alerts for new listings matching your tracked searches. Webhooks are global options

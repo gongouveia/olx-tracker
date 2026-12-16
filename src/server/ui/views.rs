@@ -1,0 +1,562 @@
+use askama::Template;
+
+use crate::auth::CredentialStore;
+use crate::campaign::opportunity::{Chip, Filter, Opportunity, SortOrder};
+use crate::campaign::wizard::{Answers, Fields, Step};
+use crate::campaign::{CampaignStatus, EventKind, Intent};
+use crate::db::{Campaign, CampaignEvent, Database, Search};
+use crate::negotiation::{Draft, MESSAGE_LIMIT, Payment, Pitch, Tone, draft_message};
+use crate::preferences::{PreferenceFields, Preferences};
+use crate::server::AppState;
+
+const TIME_STAMP_LENGTH: usize = 16;
+const HTTPS_PREFIX: &str = "https://";
+const HTTP_PREFIX: &str = "http://";
+const PREVIEW_OFFER: f64 = 190.0;
+const PREVIEW_DRAFT_ID: &str = "preview";
+const SUMMARY_QUESTION: &str = "Here is the campaign. Launch it now, or save it as a draft.";
+const PRODUCT_QUESTION: &str = "Which product model are you looking for?";
+const PRODUCT_HINT: &str = "For example: Xiaomi TV A2 55";
+const PRICE_QUESTION: &str = "What price range? Leave both blank for no limit.";
+const PRICE_HINT: &str = "In euros. Both are optional.";
+const PLACE_QUESTION: &str = "Which town or area? Leave blank for anywhere.";
+const PLACE_HINT: &str = "A town or area, never a street address.";
+const INTENT_QUESTION: &str =
+    "Do you want a discount (you can wait) or a deal (settle fast at a price you would pay now)?";
+const INTENT_HINT: &str = "Pick one. You can change the campaign later.";
+const CEILING_DISCOUNT_QUESTION: &str = "What is the most you would pay? Optional for a discount.";
+const CEILING_DEAL_QUESTION: &str = "What is the most you would pay? A deal needs it.";
+const CEILING_HINT: &str = "In euros. Your offers never go above this.";
+const MIN_AVERAGE_NOTE: &str = "No average yet: it needs at least 5 listings from this search.";
+const EMPTY_LIST: &str = "No opportunities yet. Use Check now to look on OLX again.";
+const NOTHING_LEFT: &str = "Nothing matches these filters.";
+const TOO_LONG: &str = "This message is too long even in its shortest form.";
+const INVALID_SETTINGS: &str = "Fix the highlighted settings to see the preview.";
+const POLL_GUARD: &str = "[!document.querySelector('.draft-text')]";
+const CONNECTED_NOTE: &str =
+    "A token is stored in credentials.toml. Searching and messages use it once #11 and #13 land.";
+const DISCONNECTED_NOTE: &str =
+    "Connecting comes with #11 (OLX login). Searching works without it.";
+const UNKNOWN_CONNECTION_NOTE: &str = "credentials.toml could not be read.";
+
+#[derive(Template)]
+#[template(path = "home.html")]
+pub struct HomePage {
+    pub nav: Nav,
+    pub chat: ChatView,
+}
+
+#[derive(Template)]
+#[template(path = "chat.html")]
+pub struct ChatFragment {
+    pub chat: ChatView,
+}
+
+#[derive(Template)]
+#[template(path = "campaign.html")]
+pub struct CampaignPage {
+    pub nav: Nav,
+    pub campaign: CampaignView,
+    pub history: Vec<HistoryItem>,
+    pub view: OpportunitiesView,
+    pub notice: String,
+}
+
+#[derive(Template)]
+#[template(path = "opportunities.html")]
+pub struct OpportunitiesFragment {
+    pub view: OpportunitiesView,
+}
+
+#[derive(Template)]
+#[template(path = "draft.html")]
+pub struct DraftFragment {
+    pub draft: DraftView,
+}
+
+#[derive(Template)]
+#[template(path = "note.html")]
+pub struct NoteFragment {
+    pub text: String,
+}
+
+#[derive(Template)]
+#[template(path = "settings.html")]
+pub struct SettingsPage {
+    pub nav: Nav,
+    pub form: SettingsView,
+    pub preview: DraftView,
+    pub saved: bool,
+}
+
+#[derive(Template)]
+#[template(path = "preview.html")]
+pub struct PreviewFragment {
+    pub preview: DraftView,
+}
+
+#[derive(Template)]
+#[template(path = "login.html")]
+pub struct LoginPage {
+    pub error: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "error.html")]
+pub struct ErrorFragment {
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Nav {
+    pub groups: Vec<NavGroup>,
+    pub olx_connected: bool,
+    pub olx_note: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NavGroup {
+    pub label: &'static str,
+    pub items: Vec<NavItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NavItem {
+    pub href: String,
+    pub title: String,
+    pub meta: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Turn {
+    pub bot: bool,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatView {
+    pub step: &'static str,
+    pub hint: &'static str,
+    pub error: Option<String>,
+    pub transcript: Vec<Turn>,
+    pub fields: Fields,
+    pub summary: Option<SummaryView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SummaryView {
+    pub product: String,
+    pub price: String,
+    pub place: String,
+    pub intent: &'static str,
+    pub ceiling: String,
+    pub count: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CampaignView {
+    pub id: i64,
+    pub product: String,
+    pub status_key: &'static str,
+    pub status_label: &'static str,
+    pub intent: &'static str,
+    pub price: String,
+    pub ceiling: String,
+    pub place: String,
+    pub created: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryItem {
+    pub when: String,
+    pub label: &'static str,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpportunitiesView {
+    pub campaign_id: i64,
+    pub refresh_query: String,
+    pub chips: Vec<ChipView>,
+    pub min_price: String,
+    pub max_price: String,
+    pub sorts: Vec<SortView>,
+    pub cards: Vec<CardView>,
+    pub summary_line: String,
+    pub average_line: String,
+    pub empty_line: String,
+    pub poll_guard: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChipView {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub active: bool,
+    pub href: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SortView {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardView {
+    pub listing_id: i64,
+    pub title: String,
+    pub url: String,
+    pub price: String,
+    pub meta: String,
+    pub versus: Option<VersusView>,
+    pub flags: Vec<&'static str>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersusView {
+    pub text: String,
+    pub below: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftView {
+    pub id: String,
+    pub text: String,
+    pub count: usize,
+    pub limit: usize,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsView {
+    pub fields: PreferenceFields,
+    pub informal: bool,
+    pub ranks: Vec<RankView>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RankView {
+    pub position: usize,
+    pub name: String,
+    pub options: Vec<OptionView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptionView {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub selected: bool,
+}
+
+pub fn nav(db: &Database, state: &AppState) -> anyhow::Result<Nav> {
+    let campaigns = db.list_campaigns()?;
+    let groups = CampaignStatus::ALL
+        .into_iter()
+        .filter_map(|status| {
+            let items: Vec<NavItem> = campaigns
+                .iter()
+                .filter(|campaign| campaign.status == status)
+                .map(nav_item)
+                .collect();
+            (!items.is_empty()).then_some(NavGroup { label: status.label(), items })
+        })
+        .collect();
+    let (olx_connected, olx_note) = olx_connection(state);
+    Ok(Nav { groups, olx_connected, olx_note })
+}
+
+fn olx_connection(state: &AppState) -> (bool, &'static str) {
+    let store = CredentialStore::beside(&state.config_path);
+    match store.has_olx_access_token() {
+        Ok(true) => (true, CONNECTED_NOTE),
+        Ok(false) => (false, DISCONNECTED_NOTE),
+        Err(_) => (false, UNKNOWN_CONNECTION_NOTE),
+    }
+}
+
+fn nav_item(campaign: &Campaign) -> NavItem {
+    NavItem {
+        href: format!("/campaigns/{}", campaign.id),
+        title: campaign.product.clone(),
+        meta: format!("{} · {}", campaign.intent.label(), ceiling_text(campaign.ceiling)),
+    }
+}
+
+pub fn chat(
+    step: Step,
+    fields: &Fields,
+    error: Option<String>,
+    summary: Option<SummaryView>,
+) -> ChatView {
+    ChatView {
+        step: step.key(),
+        hint: hint(step),
+        error,
+        transcript: transcript(step, fields),
+        fields: fields.clone(),
+        summary,
+    }
+}
+
+pub fn summary(answers: &Answers, count: &str) -> SummaryView {
+    SummaryView {
+        product: answers.product.clone(),
+        price: price_range_text(answers.min_price, answers.max_price),
+        place: answers.place.clone().unwrap_or_else(|| "Anywhere".to_string()),
+        intent: answers.intent.label(),
+        ceiling: ceiling_text(answers.ceiling),
+        count: count.to_string(),
+    }
+}
+
+fn question(step: Step, fields: &Fields) -> &'static str {
+    match step {
+        Step::Product => PRODUCT_QUESTION,
+        Step::Price => PRICE_QUESTION,
+        Step::Place => PLACE_QUESTION,
+        Step::Intent => INTENT_QUESTION,
+        Step::Ceiling if fields.intent == Intent::Deal.as_str() => CEILING_DEAL_QUESTION,
+        Step::Ceiling => CEILING_DISCOUNT_QUESTION,
+        Step::Summary => SUMMARY_QUESTION,
+    }
+}
+
+const fn hint(step: Step) -> &'static str {
+    match step {
+        Step::Product => PRODUCT_HINT,
+        Step::Price => PRICE_HINT,
+        Step::Place => PLACE_HINT,
+        Step::Intent => INTENT_HINT,
+        Step::Ceiling => CEILING_HINT,
+        Step::Summary => "",
+    }
+}
+
+fn transcript(step: Step, fields: &Fields) -> Vec<Turn> {
+    let current = Step::ALL.iter().position(|candidate| *candidate == step).unwrap_or(0);
+    let mut turns = Vec::new();
+    for done in Step::ALL.into_iter().take(current) {
+        turns.push(Turn { bot: true, text: question(done, fields).to_string() });
+        turns.push(Turn { bot: false, text: answer_text(done, fields) });
+    }
+    turns.push(Turn { bot: true, text: question(step, fields).to_string() });
+    turns
+}
+
+fn answer_text(step: Step, fields: &Fields) -> String {
+    match step {
+        Step::Product => fields.product.trim().to_string(),
+        Step::Price => {
+            let min = parse_or_none(&fields.price_min);
+            let max = parse_or_none(&fields.price_max);
+            price_range_text(min, max)
+        }
+        Step::Place => {
+            let place = fields.place.trim();
+            if place.is_empty() { "Anywhere".to_string() } else { place.to_string() }
+        }
+        Step::Intent => Intent::parse(&fields.intent).map_or("", Intent::label).to_string(),
+        Step::Ceiling => ceiling_text(parse_or_none(&fields.ceiling)),
+        Step::Summary => String::new(),
+    }
+}
+
+fn parse_or_none(raw: &str) -> Option<f64> {
+    crate::campaign::wizard::parse_euros(raw).ok().flatten()
+}
+
+fn price_range_text(min: Option<f64>, max: Option<f64>) -> String {
+    match (min, max) {
+        (None, None) => "No limit".to_string(),
+        (None, Some(max)) => format!("Up to {}", money(max)),
+        (Some(min), None) => format!("From {}", money(min)),
+        (Some(min), Some(max)) => format!("{} to {}", money(min), money(max)),
+    }
+}
+
+fn ceiling_text(ceiling: Option<f64>) -> String {
+    ceiling.map_or_else(|| "No ceiling".to_string(), money)
+}
+
+pub fn money(value: f64) -> String {
+    if value.fract() == 0.0 { format!("{value:.0}€") } else { format!("{value:.2}€") }
+}
+
+pub fn campaign_view(campaign: &Campaign, search: &Search) -> CampaignView {
+    CampaignView {
+        id: campaign.id,
+        product: campaign.product.clone(),
+        status_key: campaign.status.as_str(),
+        status_label: campaign.status.label(),
+        intent: campaign.intent.label(),
+        price: price_range_text(search.min_price, search.max_price),
+        ceiling: ceiling_text(campaign.ceiling),
+        place: campaign.place.clone().unwrap_or_else(|| "Anywhere".to_string()),
+        created: short_time(&campaign.created_at),
+    }
+}
+
+pub fn history(events: &[CampaignEvent]) -> Vec<HistoryItem> {
+    events
+        .iter()
+        .map(|event| HistoryItem {
+            when: short_time(&event.created_at),
+            label: event.kind.label(),
+            detail: event_detail(event),
+        })
+        .collect()
+}
+
+fn event_detail(event: &CampaignEvent) -> String {
+    match (event.kind, event.listing_id) {
+        (EventKind::Skipped | EventKind::MarkedBought | EventKind::DraftCreated, Some(id)) => {
+            format!("Listing {id}")
+        }
+        _ => event.detail.clone().unwrap_or_default(),
+    }
+}
+
+pub fn opportunities(
+    campaign: &Campaign,
+    filter: &Filter,
+    total: usize,
+    average: Option<f64>,
+    shown: Vec<Opportunity>,
+) -> OpportunitiesView {
+    let cards: Vec<CardView> = shown.iter().map(card).collect();
+    let summary_line = format!("Showing {} of {} listings", cards.len(), total);
+    let average_line = average.map_or_else(
+        || MIN_AVERAGE_NOTE.to_string(),
+        |average| format!("Average price {} from this search", money(average)),
+    );
+    let empty_line = if total == 0 { EMPTY_LIST } else { NOTHING_LEFT }.to_string();
+    OpportunitiesView {
+        campaign_id: campaign.id,
+        refresh_query: query_string(&filter.query_pairs()),
+        chips: Chip::ALL.into_iter().map(|chip| chip_view(campaign.id, filter, chip)).collect(),
+        min_price: filter.min_price.map(|value| format!("{value:.0}")).unwrap_or_default(),
+        max_price: filter.max_price.map(|value| format!("{value:.0}")).unwrap_or_default(),
+        sorts: SortOrder::ALL
+            .into_iter()
+            .map(|sort| SortView {
+                key: sort.key(),
+                label: sort.label(),
+                selected: sort == filter.sort,
+            })
+            .collect(),
+        cards,
+        summary_line,
+        average_line,
+        empty_line,
+        poll_guard: POLL_GUARD,
+    }
+}
+
+fn chip_view(campaign_id: i64, filter: &Filter, chip: Chip) -> ChipView {
+    let toggled = filter.toggled(chip);
+    ChipView {
+        key: chip.key(),
+        label: chip.label(),
+        active: filter.is_on(chip),
+        href: format!(
+            "/campaigns/{campaign_id}/opportunities?{}",
+            query_string(&toggled.query_pairs())
+        ),
+    }
+}
+
+fn query_string(pairs: &[(String, String)]) -> String {
+    pairs.iter().map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join("&")
+}
+
+fn card(opportunity: &Opportunity) -> CardView {
+    let listing = &opportunity.listing;
+    let place = [listing.city.as_deref(), listing.region.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let meta = if place.is_empty() {
+        short_time(&listing.first_seen_at)
+    } else {
+        format!("{place} · {}", short_time(&listing.first_seen_at))
+    };
+    CardView {
+        listing_id: listing.id,
+        title: listing.title.clone(),
+        url: web_link(&listing.url),
+        price: listing.price.map_or_else(|| "No price".to_string(), money),
+        meta,
+        versus: opportunity.versus_average.map(|percent| VersusView {
+            text: format!("{} vs avg", crate::campaign::opportunity::signed_percent(percent)),
+            below: percent < 0.0,
+        }),
+        flags: opportunity.flags.iter().map(|flag| flag.label()).collect(),
+        reason: opportunity.reason(),
+    }
+}
+
+fn web_link(url: &str) -> String {
+    if url.starts_with(HTTPS_PREFIX) || url.starts_with(HTTP_PREFIX) {
+        url.to_string()
+    } else {
+        String::new()
+    }
+}
+
+pub fn draft_view(id: String, draft: Result<Draft, &'static str>) -> DraftView {
+    match draft {
+        Ok(draft) => DraftView {
+            id,
+            count: draft.count(),
+            text: draft.full_text(),
+            limit: MESSAGE_LIMIT,
+            error: None,
+        },
+        Err(message) => DraftView {
+            id,
+            text: String::new(),
+            count: 0,
+            limit: MESSAGE_LIMIT,
+            error: Some(message.to_string()),
+        },
+    }
+}
+
+pub fn pitch_message(pitch: Pitch, prefs: &Preferences, hour: u32) -> Result<Draft, &'static str> {
+    draft_message(pitch, &prefs.draft_settings(), hour).ok_or(TOO_LONG)
+}
+
+pub fn preview(fields: &PreferenceFields, hour: u32) -> DraftView {
+    let draft = Preferences::from_fields(fields)
+        .map_err(|_| INVALID_SETTINGS)
+        .and_then(|prefs| pitch_message(Pitch::Offer(PREVIEW_OFFER), &prefs, hour));
+    draft_view(PREVIEW_DRAFT_ID.to_string(), draft)
+}
+
+pub fn settings_view(fields: PreferenceFields, error: Option<String>) -> SettingsView {
+    let ranks = (1..=fields.payment.len())
+        .map(|position| {
+            let selected_key = fields.payment[position - 1].clone();
+            RankView {
+                position,
+                name: format!("payment_{position}"),
+                options: std::iter::once(("", "Not ranked"))
+                    .chain(Payment::ALL.into_iter().map(|payment| (payment.key(), payment.label())))
+                    .map(|(key, label)| OptionView { key, label, selected: key == selected_key })
+                    .collect(),
+            }
+        })
+        .collect();
+    let informal = Tone::parse(&fields.tone) == Some(Tone::Informal);
+    SettingsView { fields, informal, ranks, error }
+}
+
+fn short_time(raw: &str) -> String {
+    let trimmed = raw.get(..TIME_STAMP_LENGTH).unwrap_or(raw);
+    format!("{} UTC", trimmed.replace('T', " "))
+}
