@@ -12,6 +12,9 @@ const HEADER: &str =
     "# Written by `olx-tracker set`. Personal settings: keep this file out of git.\n";
 const OLX_SECTION: &str = "olx";
 const MY_ADDRESS: &str = "my_address";
+const LLM_SECTION: &str = "llm";
+const LLM_PROVIDER: &str = "provider";
+const LLM_MODEL: &str = "model";
 
 #[derive(Debug, Clone)]
 pub struct SettingsStore {
@@ -33,31 +36,60 @@ impl SettingsStore {
         &self.path
     }
 
+    /// The folder the settings file lives in, also used for caches
+    pub fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or_else(|| Path::new(""))
+    }
+
     pub fn my_address(&self) -> Result<Option<String>> {
-        let table = self.read()?;
-        Ok(table
-            .get(OLX_SECTION)
-            .and_then(|olx| olx.get(MY_ADDRESS))
-            .and_then(Value::as_str)
-            .map(str::to_owned))
+        self.get(OLX_SECTION, MY_ADDRESS)
     }
 
     /// Stores the address, or removes it when `address` is `None`. Other settings are kept.
     pub fn set_my_address(&self, address: Option<&str>) -> Result<()> {
+        self.set(OLX_SECTION, MY_ADDRESS, address)
+    }
+
+    /// The `OpenRouter` provider prefix, e.g. `anthropic`
+    pub fn llm_provider(&self) -> Result<Option<String>> {
+        self.get(LLM_SECTION, LLM_PROVIDER)
+    }
+
+    pub fn set_llm_provider(&self, provider: Option<&str>) -> Result<()> {
+        self.set(LLM_SECTION, LLM_PROVIDER, provider)
+    }
+
+    /// The pinned `OpenRouter` model id; `None` means pick the cheapest automatically
+    pub fn llm_model(&self) -> Result<Option<String>> {
+        self.get(LLM_SECTION, LLM_MODEL)
+    }
+
+    pub fn set_llm_model(&self, model: Option<&str>) -> Result<()> {
+        self.set(LLM_SECTION, LLM_MODEL, model)
+    }
+
+    fn get(&self, section: &str, key: &str) -> Result<Option<String>> {
+        let table = self.read()?;
+        Ok(table
+            .get(section)
+            .and_then(|section| section.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned))
+    }
+
+    fn set(&self, section: &str, key: &str, value: Option<&str>) -> Result<()> {
         let mut table = self.read()?;
-        let olx = table
-            .entry(OLX_SECTION)
+        let entries = table
+            .entry(section)
             .or_insert_with(|| Value::Table(Table::new()))
             .as_table_mut()
-            .with_context(|| {
-                format!("[{OLX_SECTION}] in {} is not a table", self.path.display())
-            })?;
-        match address {
-            Some(address) => {
-                olx.insert(MY_ADDRESS.to_owned(), Value::String(address.to_owned()));
+            .with_context(|| format!("[{section}] in {} is not a table", self.path.display()))?;
+        match value {
+            Some(value) => {
+                entries.insert(key.to_owned(), Value::String(value.to_owned()));
             }
             None => {
-                olx.remove(MY_ADDRESS);
+                entries.remove(key);
             }
         }
         let body = toml::to_string(&table).context("Failed to format the settings")?;
@@ -139,6 +171,20 @@ mod tests {
         std::fs::write(store.path(), "olx = 3\n").unwrap();
         let err = store.set_my_address(Some("Faro")).unwrap_err();
         assert!(err.to_string().contains("is not a table"), "{err}");
+    }
+
+    #[test]
+    fn test_llm_settings_round_trip_beside_address() {
+        let (_dir, store) = temp_store();
+
+        store.set_my_address(Some("Porto")).unwrap();
+        store.set_llm_provider(Some("anthropic")).unwrap();
+        store.set_llm_model(Some("anthropic/x")).unwrap();
+        store.set_llm_model(None).unwrap();
+
+        assert_eq!(store.llm_provider().unwrap().as_deref(), Some("anthropic"));
+        assert_eq!(store.llm_model().unwrap(), None);
+        assert_eq!(store.my_address().unwrap().as_deref(), Some("Porto"));
     }
 
     #[test]

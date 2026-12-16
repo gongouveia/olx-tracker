@@ -1,4 +1,5 @@
-//! `credentials.toml`: where `set` keeps secret settings such as the Google Chat webhook URL.
+//! `credentials.toml`: where `set` keeps secret settings such as the Google Chat webhook URL
+//! and the `OpenRouter` API key.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,18 @@ const HEADER: &str =
 #[derive(Deserialize)]
 struct CredentialsFile {
     olx: Option<OlxCredentials>,
+    llm: Option<LlmCredentials>,
+}
+
+#[derive(Default)]
+struct Credentials {
+    olx: OlxCredentials,
+    llm: LlmCredentials,
+}
+
+#[derive(Deserialize, Default)]
+struct LlmCredentials {
+    api_key: Option<Secret>,
 }
 
 #[derive(Deserialize, Default)]
@@ -45,38 +58,58 @@ impl CredentialStore {
 
     /// The Google Chat webhook URL; its `key` and `token` query parameters are the credential
     pub fn google_chat(&self) -> Result<Option<Secret>> {
-        Ok(self.load()?.google_chat)
+        Ok(self.load()?.olx.google_chat)
     }
 
     /// Saves the Google Chat webhook URL, or removes it when `url` is `None`
     pub fn set_google_chat(&self, url: Option<&Secret>) -> Result<()> {
-        let mut olx = self.load()?;
-        olx.google_chat = url.cloned();
-        self.write(&olx)
+        let mut credentials = self.load()?;
+        credentials.olx.google_chat = url.cloned();
+        self.write(&credentials)
     }
 
-    fn load(&self) -> Result<OlxCredentials> {
+    /// The `OpenRouter` API key
+    pub fn llm_api_key(&self) -> Result<Option<Secret>> {
+        Ok(self.load()?.llm.api_key)
+    }
+
+    /// Saves the `OpenRouter` API key, or removes it when `key` is `None`
+    pub fn set_llm_api_key(&self, key: Option<&Secret>) -> Result<()> {
+        let mut credentials = self.load()?;
+        credentials.llm.api_key = key.cloned();
+        self.write(&credentials)
+    }
+
+    fn load(&self) -> Result<Credentials> {
         if !self.path.exists() {
-            return Ok(OlxCredentials::default());
+            return Ok(Credentials::default());
         }
         let content = std::fs::read_to_string(&self.path)
             .with_context(|| format!("Failed to read {}", self.path.display()))?;
         // The parser's error quotes the offending line, which may hold the token: drop it
         let file: CredentialsFile = toml::from_str(&content)
             .map_err(|_| anyhow::anyhow!("{} is not valid TOML", self.path.display()))?;
-        Ok(file.olx.unwrap_or_default())
+        Ok(Credentials { olx: file.olx.unwrap_or_default(), llm: file.llm.unwrap_or_default() })
     }
 
-    fn write(&self, olx: &OlxCredentials) -> Result<()> {
+    fn write(&self, credentials: &Credentials) -> Result<()> {
         let mut content = format!("{HEADER}[olx]\n");
-        if let Some(url) = &olx.google_chat {
-            let quoted = toml::Value::String(url.expose().to_owned());
-            content.push_str(&format!("google_chat = {quoted}\n"));
+        push_secret(&mut content, "google_chat", credentials.olx.google_chat.as_ref());
+        if let Some(key) = &credentials.llm.api_key {
+            content.push_str("\n[llm]\n");
+            push_secret(&mut content, "api_key", Some(key));
         }
         let mut file = owner_only_file(&self.path)
             .with_context(|| format!("Failed to write {}", self.path.display()))?;
         file.write_all(content.as_bytes())
             .with_context(|| format!("Failed to write {}", self.path.display()))
+    }
+}
+
+fn push_secret(content: &mut String, name: &str, value: Option<&Secret>) {
+    if let Some(value) = value {
+        let quoted = toml::Value::String(value.expose().to_owned());
+        content.push_str(&format!("{name} = {quoted}\n"));
     }
 }
 
@@ -123,6 +156,20 @@ mod tests {
         assert_eq!(store.google_chat().unwrap().unwrap().expose(), URL);
         store.set_google_chat(None).unwrap();
         assert!(store.google_chat().unwrap().is_none());
+    }
+
+    #[test]
+    fn test_llm_key_and_webhook_are_kept_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CredentialStore::new(dir.path().join(CREDENTIALS_FILE));
+
+        store.set_google_chat(Some(&Secret::new(URL))).unwrap();
+        store.set_llm_api_key(Some(&Secret::new("sk-or-v1-abc"))).unwrap();
+        store.set_google_chat(None).unwrap();
+
+        assert_eq!(store.llm_api_key().unwrap().unwrap().expose(), "sk-or-v1-abc");
+        store.set_llm_api_key(None).unwrap();
+        assert!(store.llm_api_key().unwrap().is_none());
     }
 
     #[test]

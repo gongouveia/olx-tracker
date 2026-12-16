@@ -2,13 +2,21 @@ use std::io::{BufRead, Write};
 
 use anyhow::{Context, Result, bail};
 
+use olx_tracker::Secret;
+use olx_tracker::api::RetryPolicy;
 use olx_tracker::auth::CredentialStore;
+use olx_tracker::llm::API_KEY_PREFIX;
+use olx_tracker::llm::client::OPENROUTER_BASE_URL;
 use olx_tracker::notify::google_chat::validate_webhook_url;
 use olx_tracker::settings::SettingsStore;
 
 pub const MY_ADDRESS_KEY: &str = "olx.my_address";
 pub const GOOGLE_CHAT_KEY: &str = "olx.google_chat";
-const KNOWN_KEYS: &str = "olx.my_address, olx.google_chat";
+pub const LLM_API_KEY_KEY: &str = "llm.api_key";
+pub const LLM_PROVIDER_KEY: &str = "llm.provider";
+pub const LLM_MODEL_KEY: &str = "llm.model";
+const KNOWN_KEYS: &str = "olx.my_address, olx.google_chat, llm.api_key, llm.provider, llm.model";
+const READABLE_KEYS: &str = "olx.my_address, llm.provider, llm.model";
 const MAX_ADDRESS_CHARS: usize = 100;
 
 /// Where `set` and `get` keep their values: secrets and plain settings live in separate files
@@ -33,14 +41,28 @@ pub fn cmd_set(stores: &Stores, key: &str, value: Option<String>) -> Result<()> 
             };
             save_google_chat(&stores.credentials, &raw)?
         }
+        LLM_API_KEY_KEY => {
+            let raw = match value {
+                Some(value) => value,
+                None => read_line("Paste the OpenRouter API key (empty to clear): ")?,
+            };
+            save_llm_api_key(&stores.credentials, &raw)?
+        }
+        LLM_PROVIDER_KEY => save_llm_provider(&stores.settings, &value.unwrap_or_default())?,
+        LLM_MODEL_KEY => save_llm_model(&stores.settings, &value.unwrap_or_default())?,
         _ => bail!("Unknown setting {key:?}. Settable: {KNOWN_KEYS}"),
     };
     println!("{message}");
     Ok(())
 }
 
-pub fn cmd_get(stores: &Stores, key: &str) -> Result<()> {
-    if let Some(value) = get_value(stores, key)? {
+pub async fn cmd_get(stores: &Stores, key: &str, retry: RetryPolicy) -> Result<()> {
+    let value = if key == LLM_MODEL_KEY {
+        super::llm::describe_model(stores, retry, OPENROUTER_BASE_URL).await?
+    } else {
+        get_value(stores, key)?
+    };
+    if let Some(value) = value {
         println!("{value}");
     }
     Ok(())
@@ -50,10 +72,11 @@ pub fn cmd_get(stores: &Stores, key: &str) -> Result<()> {
 fn get_value(stores: &Stores, key: &str) -> Result<Option<String>> {
     match key {
         MY_ADDRESS_KEY => stores.settings.my_address(),
-        GOOGLE_CHAT_KEY => bail!(
+        LLM_PROVIDER_KEY => stores.settings.llm_provider(),
+        GOOGLE_CHAT_KEY | LLM_API_KEY_KEY => bail!(
             "{key} is a secret and is never printed. Run `olx-tracker set {key}` to replace it"
         ),
-        _ => bail!("Unknown setting {key:?}. Readable: {MY_ADDRESS_KEY}"),
+        _ => bail!("Unknown setting {key:?}. Readable: {READABLE_KEYS}"),
     }
 }
 
@@ -101,13 +124,61 @@ fn save_google_chat(store: &CredentialStore, raw: &str) -> Result<String> {
     Ok(format!("Saved {GOOGLE_CHAT_KEY} to {}.", store.path().display()))
 }
 
+/// Saves the `OpenRouter` API key as a secret; an empty value clears it. Errors never quote it.
+fn save_llm_api_key(store: &CredentialStore, raw: &str) -> Result<String> {
+    let key = raw.trim();
+    if key.is_empty() {
+        store.set_llm_api_key(None)?;
+        return Ok(format!("Cleared {LLM_API_KEY_KEY}."));
+    }
+    if !key.starts_with(API_KEY_PREFIX) || key.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        bail!("An OpenRouter API key starts with {API_KEY_PREFIX:?} and has no spaces");
+    }
+    store.set_llm_api_key(Some(&Secret::new(key)))?;
+    Ok(format!("Saved {LLM_API_KEY_KEY} to {}.", store.path().display()))
+}
+
+/// Saves the `OpenRouter` provider prefix, e.g. `anthropic`; an empty value clears it
+fn save_llm_provider(store: &SettingsStore, raw: &str) -> Result<String> {
+    let provider = raw.trim();
+    if provider.is_empty() {
+        store.set_llm_provider(None)?;
+        return Ok(format!("Cleared {LLM_PROVIDER_KEY}."));
+    }
+    let valid = provider.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !valid {
+        bail!("The provider is a lowercase OpenRouter prefix such as anthropic or openai");
+    }
+    store.set_llm_provider(Some(provider))?;
+    Ok(format!(
+        "Saved {LLM_PROVIDER_KEY} = {provider:?}. Its cheapest model is used unless {LLM_MODEL_KEY} is set."
+    ))
+}
+
+/// Pins an `OpenRouter` model id; an empty value goes back to the automatic, cheapest choice
+fn save_llm_model(store: &SettingsStore, raw: &str) -> Result<String> {
+    let model = raw.trim();
+    if model.is_empty() {
+        store.set_llm_model(None)?;
+        return Ok(format!(
+            "Cleared {LLM_MODEL_KEY}: the provider's cheapest model is picked automatically."
+        ));
+    }
+    if !model.contains('/') || model.chars().any(char::is_whitespace) {
+        bail!("The model is an OpenRouter id such as anthropic/claude-haiku-5.5");
+    }
+    store.set_llm_model(Some(model))?;
+    Ok(format!("Saved {LLM_MODEL_KEY} = {model:?}."))
+}
+
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use olx_tracker::auth::CREDENTIALS_FILE;
     use olx_tracker::settings::SETTINGS_FILE;
 
-    fn temp_stores() -> (tempfile::TempDir, Stores) {
+    pub fn temp_stores() -> (tempfile::TempDir, Stores) {
         let dir = tempfile::tempdir().unwrap();
         let stores = Stores {
             credentials: CredentialStore::new(dir.path().join(CREDENTIALS_FILE)),
@@ -221,5 +292,76 @@ mod tests {
         let (_dir, stores) = temp_stores();
         let err = get_value(&stores, "olx.password").unwrap_err();
         assert!(err.to_string().contains("Unknown setting"), "{err}");
+    }
+
+    const OR_KEY: &str = "sk-or-v1-secret-key-123";
+
+    #[test]
+    fn test_set_saves_llm_key_as_secret() {
+        let (_dir, stores) = temp_stores();
+
+        cmd_set(&stores, LLM_API_KEY_KEY, Some(format!(" {OR_KEY}\n"))).unwrap();
+
+        assert_eq!(stores.credentials.llm_api_key().unwrap().unwrap().expose(), OR_KEY);
+        assert!(!stores.settings.path().exists());
+    }
+
+    #[test]
+    fn test_set_rejects_llm_key_with_bad_prefix_and_writes_nothing() {
+        let (_dir, stores) = temp_stores();
+
+        let err = cmd_set(&stores, LLM_API_KEY_KEY, Some("sk-ant-secret-key".into())).unwrap_err();
+
+        assert!(err.to_string().contains("sk-or-"), "{err}");
+        assert!(!err.to_string().contains("secret-key"), "{err}");
+        assert!(!stores.credentials.path().exists());
+    }
+
+    #[test]
+    fn test_empty_llm_key_clears_it() {
+        let (_dir, stores) = temp_stores();
+        save_llm_api_key(&stores.credentials, OR_KEY).unwrap();
+
+        let message = save_llm_api_key(&stores.credentials, " ").unwrap();
+
+        assert!(message.starts_with("Cleared"), "{message}");
+        assert!(stores.credentials.llm_api_key().unwrap().is_none());
+    }
+
+    #[test]
+    fn test_get_never_prints_llm_key() {
+        let (_dir, stores) = temp_stores();
+        save_llm_api_key(&stores.credentials, OR_KEY).unwrap();
+
+        let err = get_value(&stores, LLM_API_KEY_KEY).unwrap_err();
+
+        assert!(err.to_string().contains("never printed"), "{err}");
+        assert!(!err.to_string().contains(OR_KEY), "{err}");
+    }
+
+    #[test]
+    fn test_provider_set_get_clear_and_validation() {
+        let (_dir, stores) = temp_stores();
+
+        cmd_set(&stores, LLM_PROVIDER_KEY, Some(" anthropic ".into())).unwrap();
+        let bad = cmd_set(&stores, LLM_PROVIDER_KEY, Some("Anthropic/".into())).unwrap_err();
+
+        assert!(bad.to_string().contains("lowercase"), "{bad}");
+        assert_eq!(get_value(&stores, LLM_PROVIDER_KEY).unwrap().as_deref(), Some("anthropic"));
+        cmd_set(&stores, LLM_PROVIDER_KEY, Some(String::new())).unwrap();
+        assert_eq!(get_value(&stores, LLM_PROVIDER_KEY).unwrap(), None);
+    }
+
+    #[test]
+    fn test_model_pin_validation_and_clear() {
+        let (_dir, stores) = temp_stores();
+
+        let bad = save_llm_model(&stores.settings, "haiku").unwrap_err();
+        save_llm_model(&stores.settings, "openai/gpt-5-nano").unwrap();
+        let cleared = save_llm_model(&stores.settings, "").unwrap();
+
+        assert!(bad.to_string().contains("OpenRouter id"), "{bad}");
+        assert!(cleared.contains("automatically"), "{cleared}");
+        assert_eq!(stores.settings.llm_model().unwrap(), None);
     }
 }
