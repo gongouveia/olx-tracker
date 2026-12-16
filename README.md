@@ -1,12 +1,26 @@
 # 🕵️ olx-tracker
 
 [![CI](https://github.com/gongouveia/olx-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gongouveia/olx-tracker/actions/workflows/ci.yml)
-![Release](https://img.shields.io/github/v/release/nikuscs/olx-tracker)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
 **Fast Rust CLI to track OLX.pt listings and get alerts on deals.**
 
 Search products, track price drops, filter by location, and receive notifications via Discord or webhooks when good deals appear.
+
+This is a fork of [nikuscs/olx-tracker](https://github.com/nikuscs/olx-tracker), maintained at
+[gongouveia/olx-tracker](https://github.com/gongouveia/olx-tracker). Credit for the original tool
+goes to its author; the changes below are this fork's.
+
+## What This Fork Adds
+
+- **Retries** with exponential backoff for transient OLX failures ([#5](https://github.com/gongouveia/olx-tracker/pull/5))
+- **Listing flags** `URGENT`, `NEW` ([#6](https://github.com/gongouveia/olx-tracker/pull/6)), `GREAT` ([#23](https://github.com/gongouveia/olx-tracker/pull/23)) and `FIXED` ([#24](https://github.com/gongouveia/olx-tracker/pull/24))
+- **Clickable listing IDs** in the terminal ([#8](https://github.com/gongouveia/olx-tracker/pull/8))
+- **Price vs average** per listing ([#15](https://github.com/gongouveia/olx-tracker/pull/15))
+- **The price range is sent to OLX** instead of filtered locally ([#25](https://github.com/gongouveia/olx-tracker/pull/25))
+- **Secrets kept out of logs, errors and git** ([#10](https://github.com/gongouveia/olx-tracker/pull/10))
+- **HTTP/1.1 with an honest user agent**, which OLX's CDN serves where it refused the old client, and **paging that follows OLX's links**, so promoted ads no longer skip or repeat listings ([#35](https://github.com/gongouveia/olx-tracker/pull/35))
+- **`set` / `get` settings**, including your address and a Google Chat webhook URL ([#17](https://github.com/gongouveia/olx-tracker/pull/17), [#36](https://github.com/gongouveia/olx-tracker/pull/36))
 
 ## Why?
 
@@ -15,13 +29,14 @@ Search products, track price drops, filter by location, and receive notification
 - **Deal Detection** — Track searches over time and get notified when prices drop or new listings match your criteria.
 - **Notifications** — Discord webhooks, generic webhooks, or run your own alerting.
 - **Daemon Mode** — Run in background, checks periodically, alerts automatically.
+- **HTTP API** — `serve` exposes the same actions over HTTP, optionally behind an API key.
 
 > **Disclaimer:** This project is for **educational purposes and AI automation research only**.
 > The authors are not responsible for any misuse or for any damages resulting from the use of this tool.
 > Users are solely responsible for ensuring compliance with applicable laws and the terms of service
 > of any websites accessed. This software is provided "as-is" without warranty of any kind.
 >
-> If you are a rights holder and wish to have this project removed, please [contact me](https://github.com/nikuscs).
+> If you are a rights holder and wish to have this project removed, please [contact the fork's maintainer](https://github.com/gongouveia).
 
 > **Note:** This project was partially developed with AI assistance and may contain bugs or unexpected behavior. Use at your own risk.
 
@@ -29,15 +44,15 @@ Search products, track price drops, filter by location, and receive notification
 
 ```bash
 # From source (requires Rust)
-cargo install --git https://github.com/nikuscs/olx-tracker
+cargo install --git https://github.com/gongouveia/olx-tracker
 
 # Or clone and build
-git clone https://github.com/nikuscs/olx-tracker
+git clone https://github.com/gongouveia/olx-tracker
 cd olx-tracker
 cargo build --release
 ```
 
-Pre-built binaries available in [Releases](https://github.com/nikuscs/olx-tracker/releases).
+This fork has not published a release yet, so build from source.
 
 ## Usage
 
@@ -47,9 +62,13 @@ Pre-built binaries available in [Releases](https://github.com/nikuscs/olx-tracke
 olx-tracker search "iphone 14"
 olx-tracker search "macbook" --max 10 --sort cheapest
 olx-tracker search "ps5" --min-price 300 --max-price 500
-olx-tracker search "nintendo switch" --city "Porto" --radius 30
+olx-tracker search "nintendo switch" --city "Braga" --radius 30
 olx-tracker search "bicicleta" --city "Lisboa" --radius 50 --sort newest
+olx-tracker search "ps5" --keyword "slim" --format json
 ```
+
+`--city` has known problems, so check the location of the results: see
+[Portugal Coverage](#portugal-coverage).
 
 **Output:**
 ```
@@ -70,7 +89,7 @@ Save searches to monitor over time:
 
 ```bash
 # Add a tracked search
-olx-tracker add --name "PS5 Deals" --keyword "ps5" --max-price 400 --city "Porto"
+olx-tracker add --name "PS5 Deals" --keyword "ps5" --max-price 400
 
 # Add with auto-expire (temporary tracking)
 olx-tracker add --name "iPhone temp" --keyword "iphone 15" --days 7
@@ -78,7 +97,10 @@ olx-tracker add --name "iPhone temp" --keyword "iphone 15" --days 7
 # List all tracked searches
 olx-tracker list
 
-# Check for new deals across all tracked searches
+# Fetch new listings for every active tracked search (or one, with --search-id)
+olx-tracker run
+
+# Show deals: listings below the average price or at the target price
 olx-tracker deals
 
 # View stats for a specific search
@@ -96,27 +118,43 @@ olx-tracker remove --search-id 1
 Run in background with periodic checks:
 
 ```bash
-# Start daemon (checks every 15 minutes by default)
+# Start daemon (checks every 30 minutes by default)
 olx-tracker daemon
 
 # Custom interval
-olx-tracker daemon --interval 30  # Check every 30 minutes
+olx-tracker daemon --interval 15  # Check every 15 minutes
 
-# With Discord notifications
-olx-tracker daemon --discord-webhook "https://discord.com/api/webhooks/..."
+# With Discord notifications (a global option, so it goes before the command)
+olx-tracker --discord "https://discord.com/api/webhooks/..." daemon
 ```
+
+### HTTP Server
+
+```bash
+olx-tracker serve --port 8080 --api-key "$OLX_API_KEY"
+```
+
+It binds to `127.0.0.1` by default. Without `--api-key` (or `API_KEY`) no authentication is
+required, so do not expose it beyond your machine without one.
 
 ### Notifications
 
-Configure alerts for new listings matching your tracked searches:
+Configure alerts for new listings matching your tracked searches. Webhooks are global options
+(or environment variables), so they go before the command:
 
 ```bash
 # Discord webhook
-olx-tracker daemon --discord-webhook "https://discord.com/api/webhooks/xxx/yyy"
+olx-tracker --discord "https://discord.com/api/webhooks/xxx/yyy" daemon
 
 # Generic webhook (POST JSON)
-olx-tracker daemon --webhook "https://your-server.com/olx-alerts"
+olx-tracker --webhook "https://your-server.com/olx-alerts" daemon
+
+# Choose what to be told about
+olx-tracker --discord "https://discord.com/api/webhooks/xxx/yyy" --notify-new --notify-deals daemon
 ```
+
+`OLX_DISCORD_WEBHOOK` and `OLX_WEBHOOK` set the same values without putting the URL on the
+command line.
 
 **Discord alert example:**
 ```
@@ -138,7 +176,7 @@ https://olx.pt/d/anuncio/...
 | `--max-price` | Maximum price (sent to OLX, which excludes listings with no price) |
 | `--city` | City/region name (auto-resolved) |
 | `--radius` | Radius from city in km |
-| `--keyword` | Additional keyword filter |
+| `--keyword` | Additional keyword that must appear in the title (filtered locally) |
 | `--category` | OLX category ID |
 
 ### Output Formats
@@ -191,28 +229,42 @@ to always print them, or `FORCE_HYPERLINK=0` to never print them.
 
 | Flag | Description |
 |------|-------------|
-| `--interval` | Check interval in minutes (default: 15) |
-| `--discord-webhook` | Discord webhook URL for alerts |
-| `--webhook` | Generic webhook URL |
+| `--interval` | Check interval in minutes (default: 30) |
+| `--max-results` | Maximum results per search (default: 100) |
+
+### Global Options
+
+These go before the command (`olx-tracker --discord URL daemon`), and most can be set by
+environment variable instead:
+
+| Flag | Environment | Description |
+|------|-------------|-------------|
+| `-c`, `--config` | | Config file (default: `config.toml`) |
+| `-d`, `--db` | `OLX_TRACKER_DB` | SQLite database file |
+| `--country` | `OLX_COUNTRY` | OLX country: pt, pl, ua, ro, bg, kz, uz |
+| `--discord` | `OLX_DISCORD_WEBHOOK` | Discord webhook URL |
+| `--webhook` | `OLX_WEBHOOK` | Generic webhook URL |
+| `--deal-threshold` | `OLX_DEAL_THRESHOLD` | Percentage below the average that counts as a deal |
+| `--target-price` | `OLX_TARGET_PRICE` | Any listing at or below this price is a deal |
+| `--notify-new`, `--notify-drops`, `--notify-deals` | | What to notify about |
+| `--proxy` | | `socks5://host:port` or `http://host:port` |
+| `--user-agent` | | Custom user agent, sent as given |
 
 ## Configuration
 
-Tracked searches and history are stored in `~/.config/olx-tracker/`:
+Everything lives in the directory you run the tool from, unless you point elsewhere:
 
 ```
-~/.config/olx-tracker/
-├── searches.json     # Tracked searches
-├── history.json      # Seen listings (deduplication)
-└── config.toml       # Global settings
+./
+├── config.toml        # settings (-c/--config); optional, see config.example.toml
+├── olx_tracker.db     # SQLite: tracked searches, seen listings, price history
+├── settings.toml      # plain settings written by `set` (gitignored)
+└── credentials.toml   # secret settings written by `set`, owner-only (gitignored)
 ```
 
-**config.toml:**
-```toml
-default_city = "Porto"
-default_radius = 30
-check_interval_minutes = 15
-discord_webhook = "https://discord.com/api/webhooks/..."
-```
+Copy [`config.example.toml`](config.example.toml) to `config.toml` to start. Its sections are
+`[api]` (country, base URL, user agent, request delay, retries), `[proxy]`, `[notifications]`,
+`[deals]` and `[database]` (the database path). Command-line options override the file.
 
 ### Your Address
 
@@ -255,54 +307,94 @@ retry_max_delay_ms = 30000 # cap, also applied to a Retry-After header
 
 ## Examples
 
-### Find cheap PS5 near Porto
+### Find cheap PS5 near Braga
 
 ```bash
-olx-tracker search "ps5" --max-price 400 --city "Porto" --radius 50 --sort cheapest
+olx-tracker search "ps5" --max-price 400 --city "Braga" --radius 50 --sort cheapest
 ```
 
 ### Track iPhone deals for a week
 
 ```bash
 olx-tracker add --name "iPhone deals" --keyword "iphone 15" --max-price 700 --days 7
-olx-tracker daemon --discord-webhook "https://discord.com/..."
+olx-tracker --discord "https://discord.com/..." daemon
 ```
 
 ### Export to JSON for processing
 
 ```bash
-olx-tracker search "macbook" --format json | jq '.[] | select(.price < 800)'
+olx-tracker search "macbook" --format json | jq '.items[] | select(.price < 800)'
 ```
 
 ### Multiple cities
 
 ```bash
-olx-tracker search "bicicleta" --city "Porto" --radius 100  # Porto + surrounding
+olx-tracker search "bicicleta" --city "Braga" --radius 100  # Braga + surrounding
 olx-tracker search "bicicleta" --city "Lisboa"              # Lisboa area
 ```
 
 ## How It Works
 
-1. **Search** — Queries OLX.pt API with your filters, retrying transient failures
-2. **Parse** — Extracts listings, prices, locations, URLs
-3. **Track** — Saves seen listings to avoid duplicate alerts
-4. **Notify** — Sends webhooks when new matching listings appear
+1. **Search** — Queries the OLX.pt API. OLX applies the query, the price range, the sort and the
+   location (a city ID, plus `distance` with `--radius`). The tool follows OLX's paging links,
+   drops repeated and promoted duplicates, and retries transient failures.
+2. **Filter** — `--keyword` is checked locally against each title. Tracked searches with a city
+   also apply a local location check (see below).
+3. **Describe** — Each listing gets its flags (`URGENT`, `NEW`, `GREAT`, `FIXED`) and its price
+   against the average of the results.
+4. **Track** — `run` and `daemon` save listings and prices to the database, so they can tell new
+   listings, price drops and deals.
+5. **Notify** — Sends webhooks when new matching listings, drops or deals appear.
 
 ## Portugal Coverage
 
-Works with all OLX.pt regions:
-- Major cities: Lisboa, Porto, Braga, Coimbra, Faro, etc.
-- Districts and municipalities
-- Radius-based filtering from any location
+The tool searches all of OLX.pt, but `--city` does not yet do what its name says
+([#12](https://github.com/gongouveia/olx-tracker/issues/12)):
 
-## Related Projects
+- **A district name picks one place inside it.** OLX has no city called "Porto", so `--city Porto`
+  takes the first place in the Porto district (Rio Tinto, a parish of Gondomar) and searches only
+  there: 92 `ps5` listings instead of 2,046. "Coimbra" resolves to the city-centre parish.
+- **Tracked searches with a city keep only listings whose location name equals it.** OLX names
+  listing locations by parish, so a tracked search for "Porto" can find nothing.
+- **An unknown name silently picks the first suggestion** instead of failing.
+
+Until #12 lands, check the location column of the results, and prefer a search without
+`--city` when the area is a district.
+
+## Known Limitations
+
+- **OLX may block the client again.** OLX's CDN refused the tool's former HTTP/2 client with a
+  `403` while `curl` got through; #35 switched to HTTP/1.1 with an honest user agent, which is
+  served. If searches start failing with `403` again, point `[api] base_url` at a saved
+  response to keep working offline:
+
+  ```bash
+  # serve saved API JSON from a folder
+  python -m http.server 8000
+  ```
+
+  ```toml
+  [api]
+  base_url = "http://127.0.0.1:8000/offers.json"
+  ```
+
+- **Location filtering** is unreliable until #12 is fixed (see above).
+- **Notifications go to Discord and generic webhooks.** The Google Chat URL can be stored, but
+  nothing sends to it yet.
+
+## Upstream Author's Related Projects
 
 - [⚖️ kante-kusta](https://github.com/nikuscs/kante-kusta) - KuantoKusta.pt price comparison CLI
 - [🦎 amz-crawler](https://github.com/nikuscs/amz-crawler) - Search Amazon with TLS fingerprinting, compare EU prices
 
-## Before Opening a PR
+## Contributing
 
-CI runs only after a merge to `main`, not on pull requests or on demand. Run the same checks locally before asking for review:
+Work happens on a branch and reaches `main` through a pull request. `main` is protected and needs
+the code owner's approval (see [CODEOWNERS](.github/CODEOWNERS)).
+
+CI runs `cargo check`, `cargo fmt --check`, `cargo clippy --all-targets` and `cargo test` with
+`RUSTFLAGS=-Dwarnings`, but only after a merge to `main`, not on pull requests or on demand. Run
+the same checks, and the tests, locally before asking for review:
 
 ```bash
 export RUSTFLAGS=-Dwarnings
