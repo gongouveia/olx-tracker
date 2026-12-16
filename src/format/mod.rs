@@ -737,7 +737,7 @@ mod tests {
 
     fn flagged_offers() -> Vec<OfferData> {
         let mut urgent_new = create_test_offer(1, "PS5 URGENTE", Some(350.0), Some("Porto"));
-        urgent_new.description = Some("Consola nunca usada<br />".to_string());
+        urgent_new.description = Some("Consola nunca usada<br />Preço fixo".to_string());
         let plain = create_test_offer(2, "PS5 usada", Some(300.0), Some("Lisboa"));
         vec![urgent_new, plain]
     }
@@ -748,7 +748,7 @@ mod tests {
 
         assert!(output.contains("Flags"));
         let row = output.lines().find(|l| l.starts_with("1 ")).unwrap();
-        assert!(row.trim_end().ends_with("URGENT NEW"), "row: {row}");
+        assert!(row.trim_end().ends_with("URGENT NEW FIXED"), "row: {row}");
     }
 
     #[test]
@@ -756,7 +756,10 @@ mod tests {
         let output = format_json("ps5", "newest", &flagged_offers(), None, None, None, None);
         let json: serde_json::Value = serde_json::from_str(&output).unwrap();
 
-        assert_eq!(json["items"][0]["flags"], serde_json::json!(["urgent", "new"]));
+        assert_eq!(
+            json["items"][0]["flags"],
+            serde_json::json!(["urgent", "new", "non_negotiable"])
+        );
         assert_eq!(json["items"][1]["flags"], serde_json::json!([]));
     }
 
@@ -764,8 +767,8 @@ mod tests {
     fn test_format_markdown_includes_flags() {
         let output = format_markdown("ps5", "newest", &flagged_offers(), None, None);
 
-        assert_eq!(output.matches("- **Flags:** URGENT, NEW").count(), 1);
-        assert!(output.contains("| 1 | PS5 URGENTE | 350€ | +8% | Porto | URGENT NEW |"));
+        assert_eq!(output.matches("- **Flags:** URGENT, NEW, FIXED").count(), 1);
+        assert!(output.contains("| 1 | PS5 URGENTE | 350€ | +8% | Porto | URGENT NEW FIXED |"));
         assert!(output.contains("| 2 | PS5 usada | 300€ | -8% | Lisboa | - |"));
     }
 

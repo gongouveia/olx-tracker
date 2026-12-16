@@ -158,13 +158,17 @@ Search results flag listings whose title or description signals:
 | `URGENT` | Seller wants to sell fast | `urgente`, `urgent`, `preciso de vender`, `tem de sair`, `venda rápida`, … |
 | `NEW` | Item is unused | `nunca usado`, `selado`, `por estrear`, `sem uso`, `lacrado`, `never used`, `sealed`, … |
 | `GREAT` | Item is used but in great condition | `como novo`, `excelente estado`, `ótimo estado`, `muito bom estado`, `impecável`, `semi-novo`, `like new`, … |
+| `FIXED` | Price is not negotiable | `não negociável`, `preço fixo`, `sem negociação`, `não aceito propostas`, `não faço desconto`, `fixed price`, … |
 
 Bare `novo` is not matched by `NEW` (`como novo` means used in great condition, so it is `GREAT`),
-and plain `bom estado` is not matched by `GREAT`: it is how sellers describe ordinary used items.
-A listing that matches both `NEW` and `GREAT` is shown as `NEW` only. A phrase preceded by
-`não`/`not` within two words (`está`/`em` are skipped, so `não está em excelente estado` counts)
-is ignored. Flags appear as a column in table output, as `"flags": ["urgent", "new"]` or
-`"flags": ["great_condition"]` in JSON, and in the details and summary table of Markdown output.
+and plain `bom estado` is not matched by `GREAT`: it is how sellers describe ordinary used items. A
+listing that matches both `NEW` and `GREAT` is shown as `NEW` only. An `URGENT`, `NEW` or `GREAT`
+phrase preceded by `não`/`not` within two words (`está`/`em` are skipped, so `não está em excelente
+estado` counts) is ignored. Bare `negociável` is not matched by `FIXED` (`preço negociável` means
+the opposite), nor is `não aceito trocas`, which refuses trades rather than offers; a `não` before a
+`FIXED` phrase never cancels it. Flags appear as a column in table output, as `"flags": ["urgent",
+"new"]` or `"flags": ["great_condition", "non_negotiable"]` in JSON, and in the details and summary
+table of Markdown output.
 
 ### Price vs Average
 
