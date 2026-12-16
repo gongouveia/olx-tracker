@@ -276,7 +276,7 @@ Works with all OLX.pt regions:
 
 ## Before Opening a PR
 
-CI runs only after a merge to `main` (and on demand from the Actions tab), not on pull requests. Run the same checks locally before asking for review:
+CI runs only after a merge to `main`, not on pull requests or on demand. Run the same checks locally before asking for review:
 
 ```bash
 export RUSTFLAGS=-Dwarnings
@@ -285,7 +285,7 @@ cargo clippy --all-targets
 cargo test
 ```
 
-For a risky change, run the CI workflow on your branch from the Actions tab ("Run workflow"). If a run on `main` fails, fix it before the next merge.
+If a run on `main` fails, fix it before the next merge.
 
 ## License
 
