@@ -1,6 +1,8 @@
 pub mod api;
 pub mod auth;
+pub mod browser;
 pub mod campaign;
+pub mod chat;
 pub mod config;
 pub mod db;
 pub mod filters;

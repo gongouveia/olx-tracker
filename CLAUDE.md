@@ -20,6 +20,13 @@ src/
 ├── main.rs          # CLI entry point (~335 lines)
 ├── lib.rs           # Library exports
 ├── config.rs        # TOML config parsing
+├── secret.rs        # Secret: credential type that never prints its value
+├── browser.rs       # Visible browser window + DevTools protocol client
+├── chat.rs          # Send one chat message to a seller (selectors from a recording)
+├── auth/            # OLX access token
+│   ├── jwt.rs       # Expiry and issuer claims
+│   ├── store.rs     # credentials.toml
+│   └── login.rs     # Cookie capture from the login window
 ├── commands/        # CLI command handlers
 │   ├── mod.rs       # Exports
 │   ├── add.rs       # Add search command
@@ -29,6 +36,9 @@ src/
 │   ├── stats.rs     # Show stats command
 │   ├── remove.rs    # Remove search command
 │   ├── toggle.rs    # Toggle search command
+│   ├── set.rs       # set olx.access_token
+│   ├── login.rs     # login (browser sign-in)
+│   ├── message.rs   # message (one chat message, confirmed)
 │   └── search.rs    # Quick search command
 ├── db/              # SQLite database layer
 │   ├── mod.rs       # Database struct
