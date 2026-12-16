@@ -330,6 +330,30 @@ mod tests {
     }
 
     #[test]
+    fn test_every_event_kind_can_be_recorded() {
+        let db = Database::open_in_memory().unwrap();
+        let search_id = search(&db);
+        let id = db.create_campaign(&new_campaign(search_id)).unwrap();
+        let all = [
+            EventKind::Launched,
+            EventKind::Paused,
+            EventKind::Resumed,
+            EventKind::DraftCreated,
+            EventKind::Skipped,
+            EventKind::Deleted,
+            EventKind::MarkedBought,
+        ];
+        for kind in all {
+            db.record_campaign_event(id, kind, Some(1), None).unwrap();
+        }
+
+        let kinds: Vec<EventKind> =
+            db.list_campaign_events(id).unwrap().iter().map(|e| e.kind).collect();
+
+        assert_eq!(kinds, all.to_vec());
+    }
+
+    #[test]
     fn test_deleting_a_listing_twice_keeps_one_entry() {
         let db = Database::open_in_memory().unwrap();
         let listing = sample_listing(7, "Xiaomi TV");
