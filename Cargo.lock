@@ -485,15 +485,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fake_user_agent"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b525286f3f8402e322df2beaa7328503acdd1ba176985ff854759899c3e9e65f"
-dependencies = [
- "fastrand",
-]
-
-[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1195,7 +1186,6 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
- "fake_user_agent",
  "fastrand",
  "http-body-util",
  "reqwest",

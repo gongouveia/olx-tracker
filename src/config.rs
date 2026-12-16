@@ -130,8 +130,14 @@ impl ApiConfig {
     }
 }
 
+/// An honest user agent: the tool's name, version and where to find it
 fn default_user_agent() -> String {
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36".to_string()
+    concat!(
+        "olx-tracker/",
+        env!("CARGO_PKG_VERSION"),
+        " (+https://github.com/gongouveia/olx-tracker)"
+    )
+    .to_string()
 }
 
 const fn default_request_delay() -> u64 {
@@ -440,7 +446,7 @@ mod tests {
         assert_eq!(config.country, OlxCountry::Pt);
         assert!(config.base_url.is_none());
         assert_eq!(config.request_delay_ms, 1000);
-        assert!(config.user_agent.contains("Mozilla"));
+        assert!(config.user_agent.starts_with("olx-tracker/"));
     }
 
     #[test]
