@@ -33,6 +33,7 @@ struct LlmCredentials {
 
 #[derive(Deserialize, Default)]
 struct OlxCredentials {
+    access_token: Option<Secret>,
     google_chat: Option<Secret>,
 }
 
@@ -54,6 +55,11 @@ impl CredentialStore {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Whether an OLX access token is stored under `olx.access_token`. The value is never read out.
+    pub fn has_olx_access_token(&self) -> Result<bool> {
+        Ok(self.load()?.olx.access_token.is_some())
     }
 
     /// The Google Chat webhook URL; its `key` and `token` query parameters are the credential
@@ -94,6 +100,7 @@ impl CredentialStore {
 
     fn write(&self, credentials: &Credentials) -> Result<()> {
         let mut content = format!("{HEADER}[olx]\n");
+        push_secret(&mut content, "access_token", credentials.olx.access_token.as_ref());
         push_secret(&mut content, "google_chat", credentials.olx.google_chat.as_ref());
         if let Some(key) = &credentials.llm.api_key {
             content.push_str("\n[llm]\n");

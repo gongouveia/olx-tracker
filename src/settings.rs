@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use toml::{Table, Value};
 
 pub const SETTINGS_FILE: &str = "settings.toml";
@@ -92,7 +92,27 @@ impl SettingsStore {
                 entries.remove(key);
             }
         }
-        let body = toml::to_string(&table).context("Failed to format the settings")?;
+        self.write(&table)
+    }
+
+    /// The whole `[olx]` section; empty when the file or the section is missing
+    pub fn olx_table(&self) -> Result<Table> {
+        match self.read()?.remove(OLX_SECTION) {
+            None => Ok(Table::new()),
+            Some(Value::Table(olx)) => Ok(olx),
+            Some(_) => bail!("[{OLX_SECTION}] in {} is not a table", self.path.display()),
+        }
+    }
+
+    /// Replaces the `[olx]` section and keeps every other section
+    pub fn save_olx_table(&self, olx: Table) -> Result<()> {
+        let mut table = self.read()?;
+        table.insert(OLX_SECTION.to_owned(), Value::Table(olx));
+        self.write(&table)
+    }
+
+    fn write(&self, table: &Table) -> Result<()> {
+        let body = toml::to_string(table).context("Failed to format the settings")?;
         std::fs::write(&self.path, format!("{HEADER}{body}"))
             .with_context(|| format!("Failed to write {}", self.path.display()))
     }
@@ -191,5 +211,33 @@ mod tests {
     fn test_beside_uses_config_folder() {
         let store = SettingsStore::beside(Path::new("some/dir/config.toml"));
         assert_eq!(store.path(), Path::new("some/dir").join(SETTINGS_FILE));
+    }
+
+    #[test]
+    fn test_olx_table_is_empty_when_missing() {
+        let (_dir, store) = temp_store();
+        assert!(store.olx_table().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_saving_the_olx_table_keeps_other_sections() {
+        let (_dir, store) = temp_store();
+        std::fs::write(store.path(), "[extra]\nx = true\n").unwrap();
+        let mut olx = Table::new();
+        olx.insert("tone".to_owned(), Value::String("formal".to_owned()));
+
+        store.save_olx_table(olx).unwrap();
+
+        let table: Table = toml::from_str(&std::fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(table["extra"]["x"].as_bool(), Some(true));
+        assert_eq!(table["olx"]["tone"].as_str(), Some("formal"));
+    }
+
+    #[test]
+    fn test_olx_table_that_is_not_a_table_is_an_error() {
+        let (_dir, store) = temp_store();
+        std::fs::write(store.path(), "olx = 3\n").unwrap();
+        let err = store.olx_table().unwrap_err();
+        assert!(err.to_string().contains("is not a table"), "{err}");
     }
 }
