@@ -34,7 +34,8 @@ olx-tracker search "iphone 14"
 olx-tracker search "macbook" --max 10 --sort cheapest --min-price 500 --max-price 1500
 
 # With location
-olx-tracker search "ps5" --city "Porto" --radius 30
+olx-tracker search "ps5" --city "Porto"                     # whole district
+olx-tracker search "ps5" --city "Paranhos" --radius 10     # place + radius
 ```
 
 ## Output Formats
@@ -59,8 +60,8 @@ JSON fields: `id`, `title`, `price`, `city`, `region`, `seller`, `url`, `image`,
 | `--sort` | newest, cheapest, expensive, relevance | `--sort cheapest` |
 | `--min-price` | Minimum price | `--min-price 200` |
 | `--max-price` | Maximum price | `--max-price 800` |
-| `--city` | City name (auto-lookup) | `--city "Lisboa"` |
-| `--radius` | Radius in km from city | `--radius 30` |
+| `--city` | District or exact place name (auto-lookup) | `--city "Lisboa"` |
+| `--radius` | Radius in km around a place (not a district) | `--radius 30` |
 | `--keyword` | Additional keyword filter (must appear in title) | `--keyword "pro"` |
 | `--category` | OLX category ID (filter by category) | `--category 179` |
 | `--format` | table, json, markdown | `--format json` |
@@ -74,7 +75,7 @@ For ongoing monitoring with price history:
 olx-tracker add --name "PS5 deals" --keyword "playstation 5" --min-price 300 --max-price 450
 
 # Add with location and auto-expire
-olx-tracker add --name "iPhone Porto" --keyword "iphone" --city "Porto" --radius 30 --days 14
+olx-tracker add --name "iPhone Porto" --keyword "iphone" --city "Porto" --days 14
 
 # List tracked searches
 olx-tracker list
@@ -161,14 +162,14 @@ olx-tracker --country ro search "laptop"
 ### Find cheapest listings in a city
 
 ```bash
-olx-tracker search "macbook pro m3" --city "Lisboa" --radius 50 --sort cheapest --max 20 --format markdown
+olx-tracker search "macbook pro m3" --city "Lisboa" --sort cheapest --max 20 --format markdown
 ```
 
 ### Track deals with Discord alerts
 
 ```bash
 # 1. Create tracked search
-olx-tracker add --name "PS5 Porto" --keyword "playstation 5" --city "Porto" --radius 30 --max-price 400
+olx-tracker add --name "PS5 Porto" --keyword "playstation 5" --city "Porto" --max-price 400
 
 # 2. Run with deal detection and notifications
 olx-tracker --discord "https://discord.com/api/webhooks/..." --deal-threshold 30 --notify-deals run
@@ -290,7 +291,7 @@ olx-tracker search "iphone 15" --max 50 --format json | jq '{
 | Error | Cause | Fix |
 | ----- | ----- | --- |
 | `No results found` | Search too specific or no listings | Broaden search terms, remove filters |
-| `City not found` | Invalid city name | Check spelling, try region name |
+| `City not found` | No district or place has that exact name | Pick one of the suggested names |
 | `Rate limited` | Too many requests | Wait 1-2 minutes, use proxy |
 | `Connection refused` | Network/proxy issue | Check proxy settings, try without proxy |
 | `Invalid bearer token` | Config issue | Check `config.toml` has valid token |

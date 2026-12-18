@@ -62,13 +62,12 @@ This fork has not published a release yet, so build from source.
 olx-tracker search "iphone 14"
 olx-tracker search "macbook" --max 10 --sort cheapest
 olx-tracker search "ps5" --min-price 300 --max-price 500
-olx-tracker search "nintendo switch" --city "Braga" --radius 30
-olx-tracker search "bicicleta" --city "Lisboa" --radius 50 --sort newest
+olx-tracker search "nintendo switch" --city "Braga"
+olx-tracker search "bicicleta" --city "Paranhos" --radius 10 --sort newest
 olx-tracker search "ps5" --keyword "slim" --format json
 ```
 
-`--city` has known problems, so check the location of the results: see
-[Portugal Coverage](#portugal-coverage).
+`--city` takes a district or a place name, see [Portugal Coverage](#portugal-coverage).
 
 **Output** (a real search; in a terminal that supports links, each ID opens the ad):
 ```
@@ -197,8 +196,8 @@ https://olx.pt/d/anuncio/...
 | `--sort` | Sort: newest, cheapest, expensive, relevance |
 | `--min-price` | Minimum price (sent to OLX, which excludes listings with no price) |
 | `--max-price` | Maximum price (sent to OLX, which excludes listings with no price) |
-| `--city` | City/region name (auto-resolved) |
-| `--radius` | Radius from city in km |
+| `--city` | District (e.g. Porto) or place name, matched exactly through OLX's autocomplete |
+| `--radius` | Radius in km around a place (ignored for a district) |
 | `--keyword` | Additional keyword that must appear in the title (filtered locally) |
 | `--category` | OLX category ID |
 
@@ -408,7 +407,7 @@ retry_max_delay_ms = 30000 # cap, also applied to a Retry-After header
 ### Find cheap PS5 near Braga
 
 ```bash
-olx-tracker search "ps5" --max-price 400 --city "Braga" --radius 50 --sort cheapest
+olx-tracker search "ps5" --max-price 400 --city "Braga" --sort cheapest
 ```
 
 ### Track iPhone deals for a week
@@ -427,17 +426,17 @@ olx-tracker search "macbook" --format json | jq '.items[] | select(.price < 800)
 ### Multiple cities
 
 ```bash
-olx-tracker search "bicicleta" --city "Braga" --radius 100  # Braga + surrounding
-olx-tracker search "bicicleta" --city "Lisboa"              # Lisboa area
+olx-tracker search "bicicleta" --city "Braga"                  # all of Braga district
+olx-tracker search "bicicleta" --city "Paranhos" --radius 20   # Paranhos + surrounding
 ```
 
 ## How It Works
 
 1. **Search** — Queries the OLX.pt API. OLX applies the query, the price range, the sort and the
-   location (a city ID, plus `distance` with `--radius`). The tool follows OLX's paging links,
+   location (a `region_id` for a district, or a `city_id` plus `distance` with `--radius`). The
+   tool follows OLX's paging links,
    drops repeated and promoted duplicates, and retries transient failures.
-2. **Filter** — `--keyword` is checked locally against each title. Tracked searches with a city
-   also apply a local location check (see below).
+2. **Filter** — `--keyword` is checked locally against each title. The location is left to OLX.
 3. **Describe** — Each listing gets its flags (`URGENT`, `NEW`, `GREAT`, `FIXED`) and its price
    against the average of the results.
 4. **Track** — `run` and `daemon` save listings and prices to the database, so they can tell new
@@ -446,18 +445,29 @@ olx-tracker search "bicicleta" --city "Lisboa"              # Lisboa area
 
 ## Portugal Coverage
 
-The tool searches all of OLX.pt, but `--city` does not yet do what its name says
-([#12](https://github.com/gongouveia/olx-tracker/issues/12)):
+The tool searches all of OLX.pt. `--city` resolves its name through OLX's location
+autocomplete and sends what OLX itself filters on:
 
-- **A district name picks one place inside it.** OLX has no city called "Porto", so `--city Porto`
-  takes the first place in the Porto district (Rio Tinto, a parish of Gondomar) and searches only
-  there: 92 `ps5` listings instead of 2,046. "Coimbra" resolves to the city-centre parish.
-- **Tracked searches with a city keep only listings whose location name equals it.** OLX names
-  listing locations by parish, so a tracked search for "Porto" can find nothing.
-- **An unknown name silently picks the first suggestion** instead of failing.
+- **A district** (Porto, Lisboa, Braga, Coimbra, …) sends its `region_id`, so `--city Porto`
+  searches the whole Porto district. `--radius` does not apply to a district and is dropped with
+  a warning.
+- **A place** OLX knows by that exact name (a parish or town, such as Paranhos or Rio Tinto)
+  sends its `city_id`, plus `distance` with `--radius`. A place name wins over a district of the
+  same name.
+- **Anything else fails** with OLX's suggestions, for example
+  `City not found: Port. Did you mean: Porto Santo, Ilha de Porto Santo, …`.
 
-Until #12 lands, check the location column of the results, and prefer a search without
-`--city` when the area is a district.
+Tracked searches (`add`, `run`, `daemon`) resolve their city the same way on every run and keep
+every listing OLX returns: there is no local location check on top. An unknown name makes the
+run fail instead of searching all of Portugal.
+
+Measured on 2026-12-18 with `ps5`:
+
+| `--city` | Before (#12) | After |
+|----------|--------------|-------|
+| Porto | Rio Tinto only: 93 listings; a tracked search kept 0 | Porto district: 2,019 |
+| Coimbra | one city-centre parish: 88; a tracked search kept 0 | Coimbra district: 266 |
+| Paranhos | Paranhos: 106 | Paranhos: 106 (unchanged) |
 
 ## Known Limitations
 
@@ -481,7 +491,8 @@ Until #12 lands, check the location column of the results, and prefer a search w
 - **Pages are bigger than `limit`.** OLX adds about 15 promoted ads to each page of 50. The tool
   counts only unique listings toward `--max`, so a promoted ad that also appears in its normal
   position is shown once.
-- **Location filtering** is unreliable until #12 is fixed (see above).
+- **The chat UI's campaigns search all of Portugal.** The campaign wizard has no place
+  question yet, so its live count and opportunities are not limited to a place.
 - **Notifications go to Discord and generic webhooks.** The Google Chat URL can be stored, but
   nothing sends to it yet.
 

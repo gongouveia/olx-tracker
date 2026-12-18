@@ -55,8 +55,7 @@ src/
 ├── filters/         # Extensible filter system
 │   ├── mod.rs       # Filter trait (100% test coverage)
 │   ├── keyword.rs   # Keyword matching
-│   ├── price.rs     # Price filtering
-│   └── radius.rs    # Location filtering (100% test coverage)
+│   └── price.rs     # Price filtering
 ├── format/          # Output formatting
 │   └── mod.rs       # Table/JSON/Markdown formatters
 ├── notify/          # Notifications
@@ -227,7 +226,7 @@ See `config.example.toml` for all options.
 - Quick search (no database, instant results)
 - Tracked searches (saved to SQLite)
 - Multi-country support (pt, pl, ua, ro, bg, kz, uz)
-- City + radius filtering with auto-lookup
+- District (`region_id`) or place (`city_id` + radius) search, resolved by exact name
 - Price range filtering (min/max)
 - Search TTL (auto-expire after N days)
 - Sort orders: newest, cheapest, expensive, relevance
