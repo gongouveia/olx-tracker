@@ -43,27 +43,20 @@ impl<'a, C: SearchClient + ?Sized> SearchTracker<'a, C> {
 
         let sort = search.sort_order.parse().unwrap_or_default();
 
-        // Lookup city ID if city name is set
-        let city_id = if let Some(ref city_name) = search.city {
-            match self.client.lookup_city(city_name).await? {
-                Some(loc) => loc.city.id,
-                None => None,
-            }
-        } else {
-            None
+        let place = match search.city.as_deref() {
+            Some(city_name) => Some(self.client.lookup_city(city_name).await?),
+            None => None,
         };
 
         let params = SearchParams {
             query: search.keyword.clone(),
-            city_id,
-            radius_km: search.radius_km,
             category_id: search.category_id,
             min_price: search.min_price,
             max_price: search.max_price,
             sort,
-            offset: 0,
-            limit: 50,
-        };
+            ..SearchParams::default()
+        }
+        .located(place, search.radius_km);
 
         let offers = self.client.search_all(&params, max_results).await?;
         info!("Found {} listings from API", offers.len());
@@ -183,6 +176,7 @@ impl<'a, C: SearchClient + ?Sized> SearchTracker<'a, C> {
 mod tests {
     use super::*;
     use crate::api::models::{OfferData, OfferParam, ParamValue};
+    use crate::api::{CityNotFound, Place};
     use std::time::Duration;
 
     // Mock client for testing
@@ -204,11 +198,8 @@ mod tests {
 
     #[async_trait::async_trait]
     impl SearchClient for MockClient {
-        async fn lookup_city(
-            &self,
-            _city_name: &str,
-        ) -> Result<Option<crate::api::models::LocationResult>> {
-            Ok(None) // Simple mock - no city lookup
+        async fn lookup_city(&self, city_name: &str) -> Result<Place> {
+            anyhow::bail!("unexpected city lookup: {city_name}")
         }
 
         async fn search_all(
@@ -406,45 +397,38 @@ mod tests {
         assert_eq!(*client.price_range.lock().unwrap(), Some((Some(100.0), Some(200.0))));
     }
 
-    // Mock client with city lookup
+    /// Resolves every name to `place`, or fails like OLX's autocomplete when it is `None`
     struct MockClientWithCity {
         offers: Vec<OfferData>,
-        city_id: Option<i64>,
+        place: Option<Place>,
+        params: std::sync::Mutex<Option<SearchParams>>,
     }
 
     impl MockClientWithCity {
-        fn new(offers: Vec<OfferData>, city_id: Option<i64>) -> Self {
-            Self { offers, city_id }
+        fn new(offers: Vec<OfferData>, place: Option<Place>) -> Self {
+            Self { offers, place, params: std::sync::Mutex::default() }
+        }
+
+        fn sent_location(&self) -> (Option<i64>, Option<i64>, Option<i32>) {
+            let params = self.params.lock().unwrap().clone().unwrap();
+            (params.city_id, params.region_id, params.radius_km)
         }
     }
 
     #[async_trait::async_trait]
     impl SearchClient for MockClientWithCity {
-        async fn lookup_city(
-            &self,
-            _city_name: &str,
-        ) -> Result<Option<crate::api::models::LocationResult>> {
-            use crate::api::models::{LocationCity, LocationRegion, LocationResult};
-            if let Some(id) = self.city_id {
-                Ok(Some(LocationResult {
-                    city: LocationCity {
-                        id: Some(id),
-                        name: "Test City".to_string(),
-                        normalized_name: Some("test-city".to_string()),
-                    },
-                    municipality: None,
-                    region: Some(LocationRegion { id: Some(1), name: "Test Region".to_string() }),
-                }))
-            } else {
-                Ok(None)
-            }
+        async fn lookup_city(&self, city_name: &str) -> Result<Place> {
+            self.place.ok_or_else(|| {
+                CityNotFound { name: city_name.to_string(), suggestions: Vec::new() }.into()
+            })
         }
 
         async fn search_all(
             &self,
-            _params: &SearchParams,
+            params: &SearchParams,
             _max_results: i32,
         ) -> Result<Vec<OfferData>> {
+            *self.params.lock().unwrap() = Some(params.clone());
             Ok(self.offers.clone())
         }
 
@@ -453,49 +437,66 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn test_run_search_with_city_lookup_found() {
-        let db = Database::open_in_memory().unwrap();
-        let search_id = db
-            .create_search("Test", "iphone", None, None, Some("Porto"), Some(10), None, None, None)
+    fn offer_in_parish(id: i64, parish: &str) -> OfferData {
+        use crate::api::models::{LocationCity, OfferLocation};
+        let mut offer = create_test_offer(id, "iPhone 12", Some(400.0));
+        offer.location = Some(OfferLocation {
+            city: Some(LocationCity { id: None, name: parish.to_string(), normalized_name: None }),
+            region: None,
+        });
+        offer
+    }
+
+    fn tracker_search(db: &Database, city: &str, radius_km: Option<i32>) -> Search {
+        let id = db
+            .create_search("Test", "iphone", None, None, Some(city), radius_km, None, None, None)
             .unwrap();
-
-        let offers = vec![create_test_offer(1, "iPhone 12", Some(400.0))];
-        let client = MockClientWithCity::new(offers, Some(12345));
-        let tracker = SearchTracker::new(&db, &client, DealConfig::default());
-
-        let search = db.get_search(search_id).unwrap().unwrap();
-        let result = tracker.run_search(&search, 10).await.unwrap();
-
-        assert_eq!(result.new_listings.len(), 1);
+        db.get_search(id).unwrap().unwrap()
     }
 
     #[tokio::test]
-    async fn test_run_search_with_city_lookup_not_found() {
+    async fn test_run_search_city_sends_city_id_and_radius() {
         let db = Database::open_in_memory().unwrap();
-        let search_id = db
-            .create_search(
-                "Test",
-                "iphone",
-                None,
-                None,
-                Some("NonexistentCity"),
-                None,
-                None,
-                None,
-                None,
-            )
-            .unwrap();
+        let search = tracker_search(&db, "Paranhos", Some(10));
+        let client = MockClientWithCity::new(
+            vec![offer_in_parish(1, "Paranhos")],
+            Some(Place::City(13_643_786)),
+        );
+        let tracker = SearchTracker::new(&db, &client, DealConfig::default())
+            .with_filters(FilterChain::with_defaults());
 
-        let offers = vec![create_test_offer(1, "iPhone 12", Some(400.0))];
-        let client = MockClientWithCity::new(offers, None); // City not found
-        let tracker = SearchTracker::new(&db, &client, DealConfig::default());
-
-        let search = db.get_search(search_id).unwrap().unwrap();
         let result = tracker.run_search(&search, 10).await.unwrap();
 
-        // Should still work, just without city filter
         assert_eq!(result.new_listings.len(), 1);
+        assert_eq!(client.sent_location(), (Some(13_643_786), None, Some(10)));
+    }
+
+    #[tokio::test]
+    async fn test_run_search_district_keeps_listings_named_by_parish() {
+        let db = Database::open_in_memory().unwrap();
+        let search = tracker_search(&db, "Porto", None);
+        let offers = vec![offer_in_parish(1, "Paranhos"), offer_in_parish(2, "Canidelo")];
+        let client = MockClientWithCity::new(offers, Some(Place::Region(13)));
+        let tracker = SearchTracker::new(&db, &client, DealConfig::default())
+            .with_filters(FilterChain::with_defaults());
+
+        let result = tracker.run_search(&search, 10).await.unwrap();
+
+        assert_eq!(result.new_listings.len(), 2);
+        assert_eq!(client.sent_location(), (None, Some(13), None));
+    }
+
+    #[tokio::test]
+    async fn test_run_search_unknown_city_fails_instead_of_searching_everywhere() {
+        let db = Database::open_in_memory().unwrap();
+        let search = tracker_search(&db, "NonexistentCity", None);
+        let client = MockClientWithCity::new(vec![offer_in_parish(1, "Paranhos")], None);
+        let tracker = SearchTracker::new(&db, &client, DealConfig::default());
+
+        let err = tracker.run_search(&search, 10).await.unwrap_err();
+
+        assert!(err.is::<CityNotFound>(), "{err:?}");
+        assert!(client.params.lock().unwrap().is_none());
     }
 
     #[tokio::test]
@@ -549,11 +550,8 @@ mod tests {
 
     #[async_trait::async_trait]
     impl SearchClient for ErrorClient {
-        async fn lookup_city(
-            &self,
-            _city_name: &str,
-        ) -> Result<Option<crate::api::models::LocationResult>> {
-            Ok(None)
+        async fn lookup_city(&self, city_name: &str) -> Result<Place> {
+            anyhow::bail!("unexpected city lookup: {city_name}")
         }
 
         async fn search_all(

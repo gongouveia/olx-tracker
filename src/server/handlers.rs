@@ -3,7 +3,7 @@
 use axum::{Json, extract::State};
 use chrono::{Duration as ChronoDuration, Utc};
 
-use crate::api::SearchParams;
+use crate::api::{CityNotFound, SearchParams};
 use crate::{
     Database, FormatParams, OlxClient, OutputFormat, SortOrder, format_results,
     matches_keyword_filter, matches_price_range,
@@ -200,37 +200,26 @@ pub async fn search_handler(
 
     let client = OlxClient::new(&state.config).map_err(ApiError::internal)?;
 
-    let city_id = if let Some(ref city_name) = payload.city {
-        let location = client.lookup_city(city_name).await.map_err(|e| {
-            // Distinguish between "not found" (404) and API failure (502)
-            let err_msg = e.to_string();
-            if err_msg.contains("not found") || err_msg.contains("No results") {
-                ApiError::not_found(format!("City not found: {city_name}"))
+    let place = match payload.city.as_deref() {
+        Some(city_name) => Some(client.lookup_city(city_name).await.map_err(|e| {
+            if e.is::<CityNotFound>() {
+                ApiError::not_found(e.to_string())
             } else {
                 ApiError::upstream_error(format!("City lookup failed: {e}"))
             }
-        })?;
-        match location {
-            Some(loc) => loc.city.id,
-            None => {
-                return Err(ApiError::not_found(format!("City not found: {city_name}")));
-            }
-        }
-    } else {
-        None
+        })?),
+        None => None,
     };
 
     let params = SearchParams {
         query: payload.query.clone(),
-        city_id,
-        radius_km: payload.radius,
         category_id: payload.category,
         min_price: payload.min_price,
         max_price: payload.max_price,
         sort: sort_order,
-        offset: 0,
-        limit: 50,
-    };
+        ..SearchParams::default()
+    }
+    .located(place, payload.radius);
 
     let max_results = payload.max.unwrap_or(20);
     let fetch_count = if payload.keyword.is_some() { max_results * 3 } else { max_results };
