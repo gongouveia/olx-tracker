@@ -13,6 +13,11 @@ const STEP_FROM_1000: f64 = 50.0;
 const TIER_100: f64 = 100.0;
 const TIER_1000: f64 = 1000.0;
 const ROUNDING_TOLERANCE: f64 = 1e-6;
+const NEGOTIATE_FORMULA: &str = "0.85·P";
+const NEGOTIATE_MARKET_FORMULA: &str = "min(0.85·P, 0.9·M)";
+const FLOOR_FORMULA: &str = "0.75·P floor";
+const CEILING_FORMULA: &str = "C";
+const SETTLE_FORMULA: &str = "min(C, 0.9·P)";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Negotiation {
@@ -53,6 +58,54 @@ pub fn settle_offer(asking: f64, ceiling: f64) -> Option<f64> {
     }
     let offer = round_down(ceiling.min(SETTLE_SHARE * asking));
     (offer >= SETTLE_MIN_SHARE * asking).then_some(offer)
+}
+
+/// The "why" of a `negotiate` offer: which rule set it, and the inputs
+pub fn explain_negotiate(
+    asking: f64,
+    market: Option<f64>,
+    ceiling: Option<f64>,
+    offer: f64,
+) -> String {
+    let share = NEGOTIATE_SHARE * asking;
+    let target = market.map_or(share, |market| share.min(MARKET_SHARE * market));
+    let floor = FLOOR_SHARE * asking;
+    let basis = if ceiling.is_some_and(|ceiling| ceiling < target.max(floor)) {
+        CEILING_FORMULA
+    } else if target < floor {
+        FLOOR_FORMULA
+    } else if market.is_some() {
+        NEGOTIATE_MARKET_FORMULA
+    } else {
+        NEGOTIATE_FORMULA
+    };
+    format!("offer {} = {basis} ({})", euros(offer), inputs(asking, market, ceiling))
+}
+
+/// The "why" of a `settle_offer`
+pub fn explain_settle(asking: f64, ceiling: f64, offer: f64) -> String {
+    let inputs = inputs(asking, None, Some(ceiling));
+    if offer >= asking {
+        format!("offer {} = P, as C ≥ P ({inputs})", euros(offer))
+    } else {
+        format!("offer {} = {SETTLE_FORMULA} ({inputs})", euros(offer))
+    }
+}
+
+/// The "why" of `Negotiation::AlreadyGood`
+pub fn explain_already_good(asking: f64, market: Option<f64>) -> String {
+    format!("no offer: already a deal, P ≤ 0.8·M ({})", inputs(asking, market, None))
+}
+
+pub fn euros(price: f64) -> String {
+    format!("{price:.0}€")
+}
+
+fn inputs(asking: f64, market: Option<f64>, ceiling: Option<f64>) -> String {
+    let mut parts = vec![format!("P {}", euros(asking))];
+    parts.extend(market.map(|market| format!("M {}", euros(market))));
+    parts.extend(ceiling.map(|ceiling| format!("C {}", euros(ceiling))));
+    parts.join(", ")
 }
 
 pub fn round_down(price: f64) -> f64 {
@@ -143,6 +196,34 @@ mod tests {
         let cases = [(94.9, 90.0), (99.0, 95.0), (995.0, 990.0), (1234.0, 1200.0)];
         for (price, expected) in cases {
             assert_eq!(round_down(price), expected, "{price}");
+        }
+    }
+
+    #[test]
+    fn test_explanations_name_the_rule_that_set_the_offer() {
+        let cases = [
+            (
+                explain_negotiate(825.0, Some(700.0), Some(720.0), 630.0),
+                "offer 630€ = min(0.85·P, 0.9·M) (P 825€, M 700€, C 720€)",
+            ),
+            (explain_negotiate(825.0, None, None, 700.0), "offer 700€ = 0.85·P (P 825€)"),
+            (
+                explain_negotiate(900.0, Some(400.0), None, 680.0),
+                "offer 680€ = 0.75·P floor (P 900€, M 400€)",
+            ),
+            (
+                explain_negotiate(825.0, Some(700.0), Some(620.0), 620.0),
+                "offer 620€ = C (P 825€, M 700€, C 620€)",
+            ),
+            (explain_settle(825.0, 720.0, 720.0), "offer 720€ = min(C, 0.9·P) (P 825€, C 720€)"),
+            (explain_settle(825.0, 900.0, 825.0), "offer 825€ = P, as C ≥ P (P 825€, C 900€)"),
+            (
+                explain_already_good(200.0, Some(270.0)),
+                "no offer: already a deal, P ≤ 0.8·M (P 200€, M 270€)",
+            ),
+        ];
+        for (explanation, expected) in cases {
+            assert_eq!(explanation, expected);
         }
     }
 

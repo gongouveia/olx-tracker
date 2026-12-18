@@ -33,6 +33,7 @@ h3 { font-size: 1rem; margin: 0 0 8px; }
 .muted { color: var(--muted); }
 .hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
 .note { color: var(--muted); font-size: 0.85rem; }
+.why { color: var(--muted); font-size: 0.8rem; margin: 0.25rem 0; }
 .safety { background: var(--highlight-soft); border-left: 4px solid var(--highlight); border-radius: var(--radius); padding: 10px 12px; font-size: 0.9rem; }
 
 .topbar { display: flex; align-items: center; gap: var(--gap); padding: 12px 20px; background: var(--primary); color: #fff; border-bottom: 3px solid var(--accent); }

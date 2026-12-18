@@ -512,6 +512,17 @@ async fn test_fixed_price_listing_gets_an_availability_question_not_an_offer() {
 }
 
 #[tokio::test]
+async fn test_draft_shows_why_it_was_built_this_way() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    harness.seed_listing(10, "Xiaomi TV", 280.0);
+
+    let html = body_text(harness.post("/campaigns/1/listings/10/draft", &[]).await).await;
+
+    assert!(html.contains("Why: template: negotiate, formal · offer 230€ = 0.85·P"), "{html}");
+}
+
+#[tokio::test]
 async fn test_listing_links_that_are_not_web_addresses_are_not_rendered() {
     let harness = Harness::new(None);
     harness.seed_campaign(CampaignStatus::Running);

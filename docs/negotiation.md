@@ -102,6 +102,35 @@ A skill shows the draft and waits for your OK. It then sends it with
 `olx-tracker message <ad-url> "<text>"`, which asks once more before clicking send. Where that
 command isn't available yet, the skill gives you the text to paste into OLX yourself.
 
+## Drafts in the web UI
+
+The **Draft message** button in `serve` builds the first message from the rules above, your
+**Settings** and the listing. **Send** rebuilds it the same way, so what you see is what goes out.
+
+1. **Price**: FIXED listings and listings already at or below 0.8 × M only ask whether the item
+   is available. A Deal campaign settles within C; otherwise the offer follows `olx-negotiate`.
+2. **Pickup** is offered only when pickup is on in Settings, the listing's town is your town
+   (case and accents ignored, and only the part of your town before a comma), and the seller
+   doesn't say they ship only ("só envio", "não entrego em mão"). Listings don't carry a
+   distance yet (#12), so your radius isn't used: a listing in another town, or with no town,
+   gets no pickup offer.
+3. **Shipping** is offered when pickup isn't, shipping is on, and the seller doesn't say pickup
+   only ("só levantamento", "não envio", "não faço envios", "entrega apenas em mão"). Your town
+   goes in as "para {morada}". Otherwise the draft offers neither.
+4. **One benefit at most**: "hoje" for an URGENT listing you can pick up; otherwise your
+   best-ranked payment that fits: cash or MB WAY with pickup, a transfer or OLX Pay with
+   shipping.
+5. **160 characters**: the draft names the item by the ad's title up to its first comma or
+   dash, without a leading "Vendo" and without the seller's terms ("urgente", "preço fixo", "só
+   levantamento"). If it's too long, it drops, in this order: the payment, the pickup detail
+   (town, "hoje" or the shipping address), the item name down to its model (its first three
+   words), then the item name.
+6. **Why**: one line under the draft lists the template, what was used or left out and why, the
+   price arithmetic, and anything dropped to fit.
+
+The seller's own words are read from the **title only**: the database doesn't keep
+descriptions yet.
+
 ## When to stop
 
 Once the seller replies, sort the reply into one of three outcomes: **stop**, **settle** or

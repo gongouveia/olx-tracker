@@ -139,7 +139,7 @@ impl Preferences {
             town: self.town.clone(),
             pickup: self.pickup,
             shipping: self.shipping,
-            top_payment: self.payment.first().copied(),
+            payment: self.payment.clone(),
         }
     }
 }
@@ -286,8 +286,8 @@ mod tests {
     }
 
     #[test]
-    fn test_top_payment_is_the_first_ranked_method() {
+    fn test_drafts_get_the_whole_payment_ranking() {
         let preferences = Preferences::from_fields(&fields()).unwrap();
-        assert_eq!(preferences.draft_settings().top_payment, Some(Payment::Cash));
+        assert_eq!(preferences.draft_settings().payment, vec![Payment::Cash, Payment::MbWay]);
     }
 }

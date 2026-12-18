@@ -256,8 +256,9 @@ pub(super) fn draft_for(
     let average = market_average(db, campaign.search_id)?;
     let prefs = Preferences::load(&super::settings::settings_store(state))?;
     let opportunity = assess(listing, average);
-    Ok(pitch(&opportunity, campaign.intent, average, campaign.ceiling)
-        .and_then(|pitch| views::pitch_message(pitch, &prefs, current_hour())))
+    Ok(pitch(&opportunity, campaign.intent, average, campaign.ceiling).and_then(|proposal| {
+        views::pitch_message(&proposal, &opportunity.facts(), &prefs, current_hour())
+    }))
 }
 
 pub async fn skip(

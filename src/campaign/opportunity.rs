@@ -1,11 +1,17 @@
 //! Opportunities: a campaign's listings with flags, the comparison with the average, filters and
-//! order. Flags are read from titles only, because the listings table does not keep descriptions.
+//! order.
+//!
+//! Flags and the seller's delivery terms are read from titles only, because the listings table
+//! does not keep descriptions.
 
 use std::cmp::Ordering;
 
 use crate::db::Listing;
 use crate::flags::{ListingFlag, detect_flags};
-use crate::negotiation::{Negotiation, Pitch, negotiate, settle_offer};
+use crate::negotiation::{
+    ListingFacts, Negotiation, Pitch, Proposal, explain_already_good, explain_negotiate,
+    explain_settle, negotiate, settle_offer,
+};
 
 use super::Intent;
 
@@ -15,6 +21,7 @@ pub const GAP_TOO_BIG: &str = "The ceiling is below the offer floor (75% of the 
 const PERCENT: f64 = 100.0;
 const FIXED_NOTE: &str = "The price is fixed: ask only whether it is still available.";
 const NO_AVERAGE_NOTE: &str = "No average yet";
+const FIXED_ARITHMETIC: &str = "no offer: FIXED, availability only";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Opportunity {
@@ -26,6 +33,17 @@ pub struct Opportunity {
 impl Opportunity {
     pub fn is_fixed(&self) -> bool {
         self.flags.contains(&ListingFlag::NonNegotiable)
+    }
+
+    /// What a draft may use from the listing: no description, as the database keeps none
+    pub fn facts(&self) -> ListingFacts {
+        ListingFacts {
+            title: self.listing.title.clone(),
+            description: None,
+            city: self.listing.city.clone(),
+            asking: self.listing.price,
+            flags: self.flags.clone(),
+        }
     }
 
     pub fn reason(&self) -> String {
@@ -68,22 +86,31 @@ pub fn pitch(
     intent: Intent,
     market: Option<f64>,
     ceiling: Option<f64>,
-) -> Result<Pitch, &'static str> {
+) -> Result<Proposal, &'static str> {
     let asking = opportunity.listing.price.ok_or(NO_PRICE)?;
     if opportunity.is_fixed() {
-        return Ok(Pitch::AskAvailability);
+        return Ok(proposal(Pitch::AskAvailability, FIXED_ARITHMETIC.to_string()));
     }
     if intent == Intent::Deal {
         let ceiling = ceiling.ok_or(NEEDS_CEILING)?;
         if let Some(offer) = settle_offer(asking, ceiling) {
-            return Ok(Pitch::SettleOffer(offer));
+            let arithmetic = explain_settle(asking, ceiling, offer);
+            return Ok(proposal(Pitch::SettleOffer(offer), arithmetic));
         }
     }
     match negotiate(asking, market, ceiling) {
-        Negotiation::AlreadyGood => Ok(Pitch::AskAvailability),
-        Negotiation::Offer(offer) => Ok(Pitch::Offer(offer)),
+        Negotiation::AlreadyGood => {
+            Ok(proposal(Pitch::AskAvailability, explain_already_good(asking, market)))
+        }
+        Negotiation::Offer(offer) => {
+            Ok(proposal(Pitch::Offer(offer), explain_negotiate(asking, market, ceiling, offer)))
+        }
         Negotiation::GapTooBig => Err(GAP_TOO_BIG),
     }
+}
+
+const fn proposal(pitch: Pitch, arithmetic: String) -> Proposal {
+    Proposal { pitch, arithmetic }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -384,7 +411,10 @@ mod tests {
         let item = opportunity(1, "TV", Some(825.0), Some(700.0));
         assert_eq!(
             pitch(&item, Intent::Discount, Some(700.0), Some(720.0)),
-            Ok(Pitch::Offer(630.0))
+            Ok(proposal(
+                Pitch::Offer(630.0),
+                "offer 630€ = min(0.85·P, 0.9·M) (P 825€, M 700€, C 720€)".to_string()
+            ))
         );
     }
 
@@ -393,7 +423,10 @@ mod tests {
         let item = opportunity(1, "TV", Some(825.0), Some(700.0));
         assert_eq!(
             pitch(&item, Intent::Deal, Some(700.0), Some(720.0)),
-            Ok(Pitch::SettleOffer(720.0))
+            Ok(proposal(
+                Pitch::SettleOffer(720.0),
+                "offer 720€ = min(C, 0.9·P) (P 825€, C 720€)".to_string()
+            ))
         );
     }
 
@@ -406,7 +439,37 @@ mod tests {
     #[test]
     fn test_pitch_for_fixed_price_asks_availability() {
         let item = opportunity(1, "preço fixo", Some(245.0), None);
-        assert_eq!(pitch(&item, Intent::Discount, None, Some(300.0)), Ok(Pitch::AskAvailability));
+        assert_eq!(
+            pitch(&item, Intent::Discount, None, Some(300.0)),
+            Ok(proposal(Pitch::AskAvailability, FIXED_ARITHMETIC.to_string()))
+        );
+    }
+
+    #[test]
+    fn test_pitch_below_the_average_asks_availability_only() {
+        let item = opportunity(1, "TV", Some(200.0), Some(270.0));
+        assert_eq!(
+            pitch(&item, Intent::Discount, Some(270.0), Some(300.0)),
+            Ok(proposal(
+                Pitch::AskAvailability,
+                "no offer: already a deal, P ≤ 0.8·M (P 200€, M 270€)".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn test_facts_carry_title_town_price_and_flags() {
+        let item = opportunity(1, "TV urgente", Some(200.0), None);
+        assert_eq!(
+            item.facts(),
+            ListingFacts {
+                title: "TV urgente".to_string(),
+                description: None,
+                city: Some("Coimbra".to_string()),
+                asking: Some(200.0),
+                flags: vec![ListingFlag::Urgent],
+            }
+        );
     }
 
     #[test]
