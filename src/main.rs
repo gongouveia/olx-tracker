@@ -6,12 +6,18 @@ use tracing_subscriber::EnvFilter;
 
 use olx_tracker::Config;
 use olx_tracker::Database;
+use olx_tracker::Secret;
 use olx_tracker::api::RetryPolicy;
 use olx_tracker::auth::CredentialStore;
+use olx_tracker::secret::secret_from_env_file;
 use olx_tracker::server;
 use olx_tracker::settings::SettingsStore;
 
 mod commands;
+
+const DISCORD_ENV: &str = "OLX_DISCORD_WEBHOOK";
+const WEBHOOK_ENV: &str = "OLX_WEBHOOK";
+const API_KEY_ENV: &str = "API_KEY";
 
 #[derive(Parser)]
 #[command(name = "olx-tracker")]
@@ -31,11 +37,11 @@ struct Cli {
     country: Option<String>,
 
     /// Discord webhook URL for notifications
-    #[arg(long, env = "OLX_DISCORD_WEBHOOK")]
+    #[arg(long, env = DISCORD_ENV)]
     discord: Option<String>,
 
     /// Generic webhook URL for notifications
-    #[arg(long, env = "OLX_WEBHOOK")]
+    #[arg(long, env = WEBHOOK_ENV)]
     webhook: Option<String>,
 
     /// Deal threshold percentage below average (e.g., 30 = 30% below avg)
@@ -132,7 +138,7 @@ enum Commands {
     /// Start daemon mode (checks periodically)
     Daemon {
         /// Check interval in minutes
-        #[arg(long, default_value = "30")]
+        #[arg(long, default_value = "30", env = "OLX_TRACKER_INTERVAL")]
         interval: u64,
 
         /// Maximum results per search
@@ -264,16 +270,17 @@ enum Commands {
 
     /// Start HTTP server exposing the CLI actions
     Serve {
-        /// Bind address (e.g., 127.0.0.1)
-        #[arg(long, default_value = "127.0.0.1")]
+        /// Bind address (e.g., 127.0.0.1; the Docker image sets 0.0.0.0)
+        #[arg(long, default_value = "127.0.0.1", env = "OLX_TRACKER_HOST")]
         host: String,
 
         /// Port to listen on
-        #[arg(long, default_value = "8080")]
+        #[arg(long, default_value = "8080", env = "OLX_TRACKER_PORT")]
         port: u16,
 
         /// API key required for requests (optional). If not provided, no auth is required.
-        #[arg(long, env = "API_KEY", value_name = "API_KEY")]
+        /// `API_KEY_FILE` may name a file holding it instead, e.g. a Docker secret.
+        #[arg(long, env = API_KEY_ENV, value_name = "API_KEY")]
         api_key: Option<String>,
 
         /// Request timeout in seconds for long-running operations
@@ -312,12 +319,12 @@ async fn main() -> Result<()> {
         config.api.country = country_str.parse().map_err(|e: String| anyhow::anyhow!("{e}"))?;
     }
 
-    if let Some(discord_url) = &cli.discord {
-        config.notifications.discord_webhook_url = Some(discord_url.clone().into());
+    if let Some(discord_url) = secret_or_file(cli.discord.as_deref(), DISCORD_ENV)? {
+        config.notifications.discord_webhook_url = Some(discord_url);
     }
 
-    if let Some(webhook_url) = &cli.webhook {
-        config.notifications.webhook_url = Some(webhook_url.clone().into());
+    if let Some(webhook_url) = secret_or_file(cli.webhook.as_deref(), WEBHOOK_ENV)? {
+        config.notifications.webhook_url = Some(webhook_url);
     }
 
     if let Some(threshold) = cli.deal_threshold {
@@ -428,6 +435,8 @@ async fn main() -> Result<()> {
             commands::cmd_login(&store, &config, browser, timeout).await?;
         }
         Commands::Serve { host, port, api_key, timeout } => {
+            let api_key =
+                secret_or_file(api_key.as_deref(), API_KEY_ENV)?.map(|key| key.expose().to_owned());
             server::serve(
                 db_path.to_string(),
                 &config,
@@ -442,6 +451,11 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// A secret given as a flag or variable, else read from the file named by `<var>_FILE`
+fn secret_or_file(given: Option<&str>, var: &str) -> Result<Option<Secret>> {
+    given.map_or_else(|| secret_from_env_file(var), |value| Ok(Some(Secret::from(value))))
 }
 
 fn stores(config_path: &str) -> commands::Stores {

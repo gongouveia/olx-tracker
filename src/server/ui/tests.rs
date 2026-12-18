@@ -707,6 +707,22 @@ async fn test_cross_site_post_is_refused_even_with_the_key() {
 }
 
 #[tokio::test]
+async fn test_post_through_a_docker_port_mapping_passes_the_same_origin_check() {
+    let harness = Harness::new(None);
+    let mapped = [
+        ("host", "127.0.0.1:18080"),
+        ("origin", "http://127.0.0.1:18080"),
+        ("sec-fetch-site", "same-origin"),
+    ];
+
+    let response =
+        harness.post_with("/chat", &[("step", "product"), ("product", "ps5")], &mapped).await;
+
+    assert_ne!(response.status(), StatusCode::FORBIDDEN);
+    assert!(response.status().is_success() || response.status().is_redirection());
+}
+
+#[tokio::test]
 async fn test_htmx_request_gets_an_hx_redirect_instead_of_a_303() {
     let harness = Harness::new(None);
     harness.seed_campaign(CampaignStatus::Running);
