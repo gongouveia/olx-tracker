@@ -14,7 +14,8 @@ use crate::auth::{CredentialStore, jwt};
 use crate::config::{ApiConfig, AuthConfig, Config};
 use crate::secret::Secret;
 
-use super::models::{LocationResponse, LocationResult, OfferData, SearchResponse};
+use super::models::{LocationResponse, OfferData, SearchResponse};
+use super::place::{Place, resolve_place};
 
 /// Mask credentials in proxy URL for safe logging
 fn mask_proxy_credentials(url: &str) -> String {
@@ -272,6 +273,7 @@ pub struct OlxClient {
 pub struct SearchParams {
     pub query: String,
     pub city_id: Option<i64>,
+    pub region_id: Option<i64>,
     pub radius_km: Option<i32>,
     pub category_id: Option<i64>,
     /// Sent as `filter_float_price:from`
@@ -288,6 +290,7 @@ impl Default for SearchParams {
         Self {
             query: String::new(),
             city_id: None,
+            region_id: None,
             radius_km: None,
             category_id: None,
             min_price: None,
@@ -295,6 +298,22 @@ impl Default for SearchParams {
             sort: SortOrder::default(),
             offset: 0,
             limit: 50,
+        }
+    }
+}
+
+impl SearchParams {
+    /// Points the search at `place`; OLX only applies `distance` around a city
+    pub fn located(self, place: Option<Place>, radius_km: Option<i32>) -> Self {
+        let around_city = matches!(place, Some(Place::City(_)));
+        if radius_km.is_some() && !around_city {
+            warn!("--radius needs a city, not a district: searching without it");
+        }
+        Self {
+            city_id: place.and_then(Place::city_id),
+            region_id: place.and_then(Place::region_id),
+            radius_km: radius_km.filter(|_| around_city),
+            ..self
         }
     }
 }
@@ -347,8 +366,8 @@ impl OlxClient {
         send_with_retry(&self.retry, "OLX", build).await
     }
 
-    /// Lookup city ID from city name using autocomplete API
-    pub async fn lookup_city(&self, city_name: &str) -> Result<Option<LocationResult>> {
+    /// Resolves a place name through OLX's autocomplete; fails with `CityNotFound` if none match
+    pub async fn lookup_city(&self, city_name: &str) -> Result<Place> {
         let base = self.base_url.replace("/api/v1/offers", "").replace("/api/v1/offer", "");
         let url = format!(
             "{}/api/v1/geo-encoder/location-autocomplete/?query={}",
@@ -373,27 +392,7 @@ impl OlxClient {
         let result: LocationResponse =
             response.json().await.context("Failed to parse location response")?;
 
-        // Smart matching: prioritize exact city match, then region match
-        let query_lower = city_name.to_lowercase();
-
-        // 1. Exact city name match
-        if let Some(loc) =
-            result.data.iter().find(|loc| loc.city.name.to_lowercase() == query_lower)
-        {
-            return Ok(Some(loc.clone()));
-        }
-
-        // 2. Region/municipality match (e.g., "Porto" matches any city in Porto region)
-        if let Some(loc) = result.data.iter().find(|loc| {
-            loc.region.as_ref().map(|r| r.name.to_lowercase()) == Some(query_lower.clone())
-                || loc.municipality.as_ref().map(|m| m.name.to_lowercase())
-                    == Some(query_lower.clone())
-        }) {
-            return Ok(Some(loc.clone()));
-        }
-
-        // 3. Fallback to first result
-        Ok(result.data.into_iter().next())
+        Ok(resolve_place(city_name, &result.data)?)
     }
 
     pub async fn search(&self, params: &SearchParams) -> Result<SearchResponse> {
@@ -404,6 +403,10 @@ impl OlxClient {
 
         if let Some(city_id) = params.city_id {
             url.push_str(&format!("&city_id={city_id}"));
+        }
+
+        if let Some(region_id) = params.region_id {
+            url.push_str(&format!("&region_id={region_id}"));
         }
 
         if let Some(radius) = params.radius_km {
@@ -506,14 +509,14 @@ impl OlxClient {
 /// Trait for search client operations, enabling testing via mocking
 #[async_trait::async_trait]
 pub trait SearchClient {
-    async fn lookup_city(&self, city_name: &str) -> Result<Option<LocationResult>>;
+    async fn lookup_city(&self, city_name: &str) -> Result<Place>;
     async fn search_all(&self, params: &SearchParams, max_results: i32) -> Result<Vec<OfferData>>;
     fn request_delay(&self) -> Duration;
 }
 
 #[async_trait::async_trait]
 impl SearchClient for OlxClient {
-    async fn lookup_city(&self, city_name: &str) -> Result<Option<LocationResult>> {
+    async fn lookup_city(&self, city_name: &str) -> Result<Place> {
         self.lookup_city(city_name).await
     }
 
@@ -529,6 +532,7 @@ impl SearchClient for OlxClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::place::CityNotFound;
     use crate::config::{
         ApiConfig, AuthConfig, DatabaseConfig, DealConfig, NotificationConfig, OlxCountry,
         ProxyConfig,
@@ -663,11 +667,8 @@ mod tests {
         config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
         let client = OlxClient::new(&config).unwrap();
 
-        let result = client.lookup_city("lisboa").await;
-        assert!(result.is_ok());
-        let location = result.unwrap();
-        assert!(location.is_some());
-        assert_eq!(location.unwrap().city.name, "Lisboa");
+        let place = client.lookup_city("lisboa").await.unwrap();
+        assert_eq!(place, Place::City(123));
     }
 
     #[tokio::test]
@@ -687,9 +688,11 @@ mod tests {
         config.api.base_url = Some(format!("{}/api/v1/offers", mock_server.uri()));
         let client = OlxClient::new(&config).unwrap();
 
-        let result = client.lookup_city("nonexistent").await;
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_none());
+        let err = client.lookup_city("nonexistent").await.unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<CityNotFound>(),
+            Some(&CityNotFound { name: "nonexistent".to_string(), suggestions: Vec::new() })
+        );
     }
 
     #[tokio::test]
@@ -855,6 +858,94 @@ mod tests {
 
         let requests = mock_server.received_requests().await.unwrap();
         assert_eq!(requests[0].headers.get("user-agent").unwrap(), "olx-tracker/test");
+    }
+
+    /// The autocomplete for "Porto" has no city named Porto, only places in district 13
+    fn porto_autocomplete() -> serde_json::Value {
+        serde_json::json!({
+            "data": [
+                {"city": {"id": 33_555_456, "name": "Porto Santo"},
+                 "region": {"id": 32, "name": "Ilha de Porto Santo"}},
+                {"city": {"id": 13_635_592, "name": "Rio Tinto"},
+                 "region": {"id": 13, "name": "Porto"}}
+            ]
+        })
+    }
+
+    async fn autocomplete_client(server: &MockServer, body: serde_json::Value) -> OlxClient {
+        Mock::given(method("GET"))
+            .and(path("/api/v1/geo-encoder/location-autocomplete/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(server)
+            .await;
+        make_retry_client(server, 0)
+    }
+
+    async fn sent_search_query(server: &MockServer, params: &SearchParams) -> String {
+        Mock::given(method("GET"))
+            .and(path("/api/v1/offers"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"data": [], "metadata": {}})),
+            )
+            .mount(server)
+            .await;
+        make_retry_client(server, 0).search(params).await.unwrap();
+        let requests = server.received_requests().await.unwrap();
+        requests.last().unwrap().url.query().unwrap_or_default().to_string()
+    }
+
+    #[tokio::test]
+    async fn test_lookup_city_district_sends_region_id() {
+        let server = MockServer::start().await;
+        let client = autocomplete_client(&server, porto_autocomplete()).await;
+
+        let place = client.lookup_city("Porto").await.unwrap();
+        let query =
+            sent_search_query(&server, &search_params().located(Some(place), Some(10))).await;
+
+        assert_eq!(place, Place::Region(13));
+        assert!(query.contains("region_id=13"), "{query}");
+        assert!(!query.contains("city_id") && !query.contains("distance"), "{query}");
+    }
+
+    #[tokio::test]
+    async fn test_lookup_city_exact_city_sends_city_id_and_distance() {
+        let server = MockServer::start().await;
+        let client = autocomplete_client(&server, porto_autocomplete()).await;
+
+        let place = client.lookup_city("rio tinto").await.unwrap();
+        let query =
+            sent_search_query(&server, &search_params().located(Some(place), Some(10))).await;
+
+        assert_eq!(place, Place::City(13_635_592));
+        assert!(query.contains("city_id=13635592") && query.contains("distance=10"), "{query}");
+        assert!(!query.contains("region_id"), "{query}");
+    }
+
+    #[tokio::test]
+    async fn test_lookup_city_unmatched_name_lists_suggestions() {
+        let server = MockServer::start().await;
+        let client = autocomplete_client(&server, porto_autocomplete()).await;
+
+        let err = client.lookup_city("Port").await.unwrap_err();
+
+        assert_eq!(
+            err.to_string(),
+            "City not found: Port. Did you mean: Porto Santo, Ilha de Porto Santo, Rio Tinto, Porto?"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_search_without_place_sends_no_location() {
+        let server = MockServer::start().await;
+        let query = sent_search_query(&server, &search_params().located(None, Some(10))).await;
+        assert!(
+            !query.contains("city_id")
+                && !query.contains("region_id")
+                && !query.contains("distance"),
+            "{query}"
+        );
     }
 
     #[tokio::test]
@@ -1242,9 +1333,9 @@ mod tests {
             .mount(&server)
             .await;
 
-        let location = make_retry_client(&server, 3).lookup_city("Porto").await.unwrap();
+        let place = make_retry_client(&server, 3).lookup_city("Porto").await.unwrap();
 
-        assert_eq!(location.unwrap().city.id, Some(13));
+        assert_eq!(place, Place::City(13));
         assert_eq!(request_count(&server).await, 2);
     }
 

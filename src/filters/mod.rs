@@ -1,10 +1,8 @@
 mod keyword;
 mod price;
-mod radius;
 
 pub use keyword::KeywordFilter;
 pub use price::PriceFilter;
-pub use radius::RadiusFilter;
 
 use crate::api::OfferData;
 use crate::db::Search;
@@ -66,12 +64,11 @@ impl FilterChain {
         Self::default()
     }
 
-    /// Create a filter chain with default filters (keyword, price, radius)
+    /// Create a filter chain with default filters (keyword, price)
     pub fn with_defaults() -> Self {
         let mut chain = Self::new();
         chain.add(Box::new(KeywordFilter));
         chain.add(Box::new(PriceFilter));
-        chain.add(Box::new(RadiusFilter));
         chain
     }
 
@@ -184,7 +181,7 @@ mod tests {
     #[test]
     fn test_filter_chain_with_defaults() {
         let chain = FilterChain::with_defaults();
-        assert_eq!(chain.filters.len(), 3); // keyword, price, radius
+        assert_eq!(chain.filters.len(), 2); // keyword, price
     }
 
     #[test]

@@ -26,33 +26,24 @@ pub async fn cmd_search(
 
     let client = OlxClient::new(config)?;
 
-    // Lookup city ID if city name provided
-    let city_id = if let Some(ref city_name) = city {
-        let location = client.lookup_city(city_name).await?;
-        match location {
-            Some(loc) => {
-                info!("Found city: {} (ID: {})", loc.city.name, loc.city.id.unwrap_or(0));
-                loc.city.id
-            }
-            None => {
-                anyhow::bail!("City not found: {city_name}");
-            }
+    let place = match city.as_deref() {
+        Some(city_name) => {
+            let place = client.lookup_city(city_name).await?;
+            info!("Resolved {city_name} to {place:?}");
+            Some(place)
         }
-    } else {
-        None
+        None => None,
     };
 
     let params = SearchParams {
         query: query.to_string(),
-        city_id,
-        radius_km: radius,
         category_id: category,
         min_price,
         max_price,
         sort: sort_order,
-        offset: 0,
-        limit: 50,
-    };
+        ..SearchParams::default()
+    }
+    .located(place, radius);
 
     // OLX applies the price range; only the local keyword filter needs headroom
     let fetch_count = if keyword.is_some() { max_results * 3 } else { max_results };

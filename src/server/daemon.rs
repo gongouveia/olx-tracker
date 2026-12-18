@@ -189,8 +189,9 @@ pub fn run_searches_blocking(
 #[allow(clippy::significant_drop_tightening)]
 mod tests {
     use super::*;
+    use crate::api::Place;
     use crate::api::SearchParams;
-    use crate::api::models::{LocationResult, OfferData};
+    use crate::api::models::OfferData;
     use std::sync::Arc;
 
     // Mock client for testing (NEVER makes real API calls)
@@ -198,8 +199,8 @@ mod tests {
 
     #[async_trait::async_trait]
     impl SearchClient for MockClient {
-        async fn lookup_city(&self, _city_name: &str) -> anyhow::Result<Option<LocationResult>> {
-            Ok(None)
+        async fn lookup_city(&self, city_name: &str) -> anyhow::Result<Place> {
+            anyhow::bail!("unexpected city lookup: {city_name}")
         }
 
         async fn search_all(
@@ -434,8 +435,8 @@ mod tests {
 
     #[async_trait::async_trait]
     impl SearchClient for MockClientWithResults {
-        async fn lookup_city(&self, _city_name: &str) -> anyhow::Result<Option<LocationResult>> {
-            Ok(None)
+        async fn lookup_city(&self, city_name: &str) -> anyhow::Result<Place> {
+            anyhow::bail!("unexpected city lookup: {city_name}")
         }
 
         async fn search_all(
