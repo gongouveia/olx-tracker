@@ -163,6 +163,10 @@ button.chip.on { background: var(--accent); color: var(--primary); border-color:
 .draft-buttons { display: flex; align-items: center; gap: 8px; }
 .sending { color: var(--muted); font-size: 0.85rem; }
 .sent-ok { color: var(--good); font-weight: 600; margin: 0; }
+.send-queue:not(:has(li)) { display: none; }
+.send-queue { margin: 16px 0; }
+.send-queue ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.send-queue li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .count { font-size: 0.85rem; color: var(--muted); }
 .count.over { color: var(--error); font-weight: 600; }
 

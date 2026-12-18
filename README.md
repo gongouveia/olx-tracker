@@ -503,12 +503,28 @@ commit or share them.
 ```bash
 olx-tracker login     # once, so the browser window is signed in
 olx-tracker message "https://www.olx.pt/d/anuncio/..." "Olá! Ainda está disponível?"
+
+# Several ads: pairs of link and message, or a file of `url<TAB>text` lines
+olx-tracker message "<url1>" "<text1>" "<url2>" "<text2>"
+olx-tracker message --file messages.tsv
 ```
 
-`message` opens the ad in the same browser window as `login`, clicks the chat button and types
-your text. It then shows the message and asks `Send it to the seller? [y/N]`; only `y` sends it.
-It checks that OLX took the message, then closes the window. One command sends one message: the
-daemon never messages sellers.
+`message` first shows each message and asks `Send it to the seller? [y/N]`; only messages you
+answer `y` to are queued. It then sends them in order, in the foreground: for each it opens the
+ad in the same browser window as `login`, clicks the chat button, types your text, sends it,
+checks that OLX took it and closes the window.
+
+At most one message goes every 2 minutes, across every `olx-tracker` process and the web UI: the
+time of the last message is kept in the database, so a message started too soon waits with a
+countdown (`Next message in 1:23…`). Each ad gets one message: a second one for the same ad, in
+the same command or later, is skipped with a warning. A failed send doesn't stop the rest. Press
+Ctrl+C, or close the browser window, and nothing else is sent; the summary lists what went and
+what didn't. The daemon never messages sellers.
+
+In the web UI, pressing **Send to seller** while another message went less than 2 minutes ago
+queues that draft instead. The draft and a **Waiting to send** list on the campaign page show a
+countdown and a **Cancel** button. Queued messages are kept in memory: if `serve` stops, they are
+not sent.
 
 ### Retries
 

@@ -7,6 +7,7 @@ use tokio::sync::{Mutex, oneshot};
 
 use crate::Config;
 use crate::secret::Secret;
+use crate::server::queue::SendQueue;
 use crate::server::sender::MessageSender;
 
 /// Maximum consecutive errors before daemon stops (circuit breaker)
@@ -32,6 +33,6 @@ pub struct AppState {
     pub daemon: Arc<Mutex<Option<DaemonHandle>>>,
     /// Sends a draft to a seller when the user presses Send in the UI
     pub sender: Arc<dyn MessageSender>,
-    /// Held while a message is being sent, so two sends never run at once
-    pub send_lock: Arc<Mutex<()>>,
+    /// Messages the user pressed Send on, sent one at a time under the shared spacing
+    pub outbox: Arc<SendQueue>,
 }

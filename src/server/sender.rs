@@ -1,6 +1,7 @@
-//! Sends one chat message to a seller from the UI's Send button, through the signed-in OLX
-//! browser window that `login` set up. The UI calls it only after the user pressed Send on a
-//! draft they could see.
+//! Sends one chat message to a seller through the OLX browser window that `login` signed in.
+//!
+//! Callers use it only for a message the user confirmed: Send pressed on a draft they could see
+//! in the UI, or y at the `message` prompt.
 
 use std::path::PathBuf;
 
@@ -22,25 +23,35 @@ pub trait MessageSender: Send + Sync {
     async fn send(&self, ad_url: &Url, text: &str) -> Result<()>;
 }
 
-/// The real sender: drives the OLX browser window with the profile beside the config file
+/// The real sender: drives the OLX browser window with the profile `login` signed in
 pub struct BrowserSender {
+    /// `None`: `OLX_BROWSER`, else the first browser found, looked up at each send
+    browser: Option<PathBuf>,
     profile_dir: PathBuf,
 }
 
 impl BrowserSender {
+    /// For `serve`: the profile beside the config file
     pub fn beside(config_path: &std::path::Path) -> Self {
-        Self { profile_dir: profile_beside(config_path) }
+        Self { browser: None, profile_dir: profile_beside(config_path) }
+    }
+
+    /// For `message`: the browser it already found
+    pub const fn new(browser: PathBuf, profile_dir: PathBuf) -> Self {
+        Self { browser: Some(browser), profile_dir }
     }
 }
 
 #[async_trait]
 impl MessageSender for BrowserSender {
     async fn send(&self, ad_url: &Url, text: &str) -> Result<()> {
-        let browser = std::env::var_os(BROWSER_ENV)
-            .map(PathBuf::from)
+        let browser = self
+            .browser
+            .clone()
+            .or_else(|| std::env::var_os(BROWSER_ENV).map(PathBuf::from))
             .or_else(find_browser)
             .ok_or_else(|| anyhow!(NO_BROWSER))?;
-        // Pressing Send in the UI was the user's confirmation, so the window does not ask again
+        // The user confirmed this message before it was queued, so the window does not ask again
         match send_message(&browser, &self.profile_dir, ad_url, text, || Ok(true)).await? {
             Outcome::Sent => Ok(()),
             Outcome::Cancelled => bail!("The message was not sent"),

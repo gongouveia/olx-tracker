@@ -1,0 +1,19 @@
+<section id="send-queue" class="send-queue" hx-get="/queue" hx-trigger="every 5s" hx-swap="outerHTML">
+  {% if !items.is_empty() %}
+  <h2>Waiting to send</h2>
+  <p class="muted">You pressed Send on each of these. At most one message goes every 2 minutes; cancel any you no longer want.</p>
+  <ul>
+    {% for item in items %}
+    <li>
+      <a href="{{ item.campaign_url }}">{{ item.title }}</a>
+      {% if item.sending %}
+      <span class="tag">Sending now…</span>
+      {% else %}
+      <span class="muted">sends in about {{ item.wait }}</span>
+      <button type="button" class="secondary" hx-post="{{ item.cancel_url }}" hx-target="#send-queue" hx-swap="outerHTML">Cancel</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

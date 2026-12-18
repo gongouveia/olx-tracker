@@ -14,6 +14,9 @@ use tower::ServiceExt;
 use crate::campaign::{CampaignStatus, Intent};
 use crate::config::Config;
 use crate::db::{Database, NewCampaign};
+use crate::outbox::MESSAGE_SPACING;
+use crate::outbox::fake::FakeClock;
+use crate::server::queue::SendQueue;
 use crate::server::sender::fake::FakeSender;
 use crate::server::{AppState, build_app};
 
@@ -30,6 +33,8 @@ struct Harness {
     dir: TempDir,
     state: AppState,
     sender: Arc<FakeSender>,
+    /// Frozen: queued messages wait until a test moves it
+    clock: Arc<FakeClock>,
 }
 
 impl Harness {
@@ -44,6 +49,7 @@ impl Harness {
         config.api.base_url = Some(CLOSED_PORT_URL.to_string());
         config.api.max_retries = 0;
         let sender = Arc::new(sender);
+        let clock = Arc::new(FakeClock::frozen());
         let state = AppState {
             db_path,
             config,
@@ -52,9 +58,9 @@ impl Harness {
             timeout: std::time::Duration::from_secs(5),
             daemon: Arc::new(tokio::sync::Mutex::new(None)),
             sender: sender.clone(),
-            send_lock: Arc::new(tokio::sync::Mutex::new(())),
+            outbox: Arc::new(SendQueue::new(clock.clone())),
         };
-        Self { dir, state, sender }
+        Self { dir, state, sender, clock }
     }
 
     fn db(&self) -> Database {
@@ -827,21 +833,120 @@ async fn test_send_refuses_a_second_message_for_the_same_listing() {
     assert_eq!(harness.sender.calls().len(), 1);
 }
 
+impl Harness {
+    /// Two listings with drafts; the first message is sent, so the second must wait its turn
+    async fn send_first_of_two(&self) -> String {
+        self.seed_campaign(CampaignStatus::Running);
+        self.seed_ad(10);
+        self.seed_ad(11);
+        self.connect_olx();
+        let first = self.draft_text(10).await;
+        let second = self.draft_text(11).await;
+        self.post(&send_uri(10), &[("text", &first)]).await;
+        second
+    }
+}
+
 #[tokio::test]
-async fn test_send_waits_two_minutes_between_messages() {
+async fn test_send_queues_a_second_message_with_a_countdown() {
+    let harness = Harness::new(None);
+    let second = harness.send_first_of_two().await;
+
+    let page = body_text(harness.post(&send_uri(11), &[("text", &second)]).await).await;
+    let queue = body_text(harness.get("/queue", None).await).await;
+
+    assert!(page.contains("sends in about <strong>2:00</strong>"), "{page}");
+    assert!(page.contains("/campaigns/1/listings/11/send/cancel"), "{page}");
+    assert!(queue.contains("Xiaomi TV 55") && queue.contains("/queue/2/cancel"), "{queue}");
+}
+
+#[tokio::test]
+async fn test_queued_message_goes_two_minutes_after_the_first() {
+    let harness = Harness::new(None);
+    let second = harness.send_first_of_two().await;
+    harness.post(&send_uri(11), &[("text", &second)]).await;
+    let calls_while_waiting = harness.sender.calls().len();
+
+    harness.clock.advance(MESSAGE_SPACING);
+    harness.state.outbox.drain().await;
+    let page = body_text(harness.get(&send_uri(11), None).await).await;
+
+    assert_eq!(calls_while_waiting, 1);
+    assert_eq!(harness.sender.calls().len(), 2);
+    assert!(page.contains("Sent ✓"), "{page}");
+}
+
+#[tokio::test]
+async fn test_cancelled_message_is_not_sent() {
+    let harness = Harness::new(None);
+    let second = harness.send_first_of_two().await;
+    harness.post(&send_uri(11), &[("text", &second)]).await;
+
+    let page = body_text(harness.post(&format!("{}/cancel", send_uri(11)), &[]).await).await;
+    harness.clock.advance(MESSAGE_SPACING);
+    harness.state.outbox.drain().await;
+    let queue = body_text(harness.get("/queue", None).await).await;
+
+    assert!(page.contains("Cancelled. Nothing was sent."), "{page}");
+    assert_eq!(harness.sender.calls().len(), 1);
+    assert!(!queue.contains("<li>"), "{queue}");
+}
+
+#[tokio::test]
+async fn test_cancel_from_the_queue_panel() {
+    let harness = Harness::new(None);
+    let second = harness.send_first_of_two().await;
+    harness.post(&send_uri(11), &[("text", &second)]).await;
+
+    let queue = body_text(harness.post("/queue/2/cancel", &[]).await).await;
+
+    assert!(!queue.contains("<li>"), "{queue}");
+    assert_eq!(
+        harness.state.outbox.latest_for(11).unwrap().state,
+        crate::server::queue::State::Cancelled
+    );
+}
+
+#[tokio::test]
+async fn test_a_message_sent_by_the_cli_holds_back_the_ui() {
     let harness = Harness::new(None);
     harness.seed_campaign(CampaignStatus::Running);
     harness.seed_ad(10);
-    harness.seed_ad(11);
     harness.connect_olx();
-    let first = harness.draft_text(10).await;
-    let second = harness.draft_text(11).await;
-    harness.post(&send_uri(10), &[("text", &first)]).await;
+    let text = harness.draft_text(10).await;
+    let db = harness.db();
+    let now = crate::outbox::Clock::now(harness.clock.as_ref());
+    let crate::db::Claim::Granted(claim) =
+        db.claim_message_slot("https://www.olx.pt/d/anuncio/other-ID9.html", None, now).unwrap()
+    else {
+        panic!("the slot should be free");
+    };
+    db.finish_message_send(claim, true, now).unwrap();
 
-    let page = body_text(harness.post(&send_uri(11), &[("text", &second)]).await).await;
+    let page = body_text(harness.post(&send_uri(10), &[("text", &text)]).await).await;
 
-    assert!(page.contains("Next message allowed in"), "{page}");
-    assert_eq!(harness.sender.calls().len(), 1);
+    assert!(page.contains("Queued"), "{page}");
+    assert_eq!(harness.sender.calls(), Vec::<(String, String)>::new());
+}
+
+#[tokio::test]
+async fn test_an_ad_messaged_from_the_cli_is_already_sent_in_the_ui() {
+    let harness = Harness::new(None);
+    harness.seed_campaign(CampaignStatus::Running);
+    let url = harness.seed_ad(10);
+    harness.connect_olx();
+    let text = harness.draft_text(10).await;
+    let db = harness.db();
+    let now = crate::outbox::Clock::now(harness.clock.as_ref());
+    let crate::db::Claim::Granted(claim) = db.claim_message_slot(&url, None, now).unwrap() else {
+        panic!("the slot should be free");
+    };
+    db.finish_message_send(claim, true, now).unwrap();
+
+    let page = body_text(harness.post(&send_uri(10), &[("text", &text)]).await).await;
+
+    assert!(page.contains("Already sent"), "{page}");
+    assert_eq!(harness.sender.calls(), Vec::<(String, String)>::new());
 }
 
 #[tokio::test]
