@@ -1,0 +1,53 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and smoke test
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build --tag olx-tracker:ci .
+
+      - name: CLI runs
+        run: docker run --rm olx-tracker:ci --help
+
+      - name: Image size
+        run: docker image ls olx-tracker:ci --format '{{.Size}}'
+
+      - name: Serve answers and turns healthy
+        run: |
+          docker run -d --name olx-smoke -p 127.0.0.1:8080:8080 olx-tracker:ci serve
+          for _ in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' olx-smoke)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs olx-smoke
+          test "$status" = healthy
+          curl --fail --silent --show-error http://127.0.0.1:8080/health
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/
+
+      - name: Compose starts both services
+        run: |
+          docker compose up -d --wait web
+          docker compose ps
+          curl --fail --silent --show-error http://127.0.0.1:8080/health
+          docker compose run --rm daemon list
+          docker compose down --volumes
