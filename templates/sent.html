@@ -1,5 +1,12 @@
-<div class="draft">
-  {% if let Some(time) = sent_at %}
+<div class="draft"{% if let Some(queued) = queued %} hx-get="{{ queued.status_url }}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  {% if let Some(queued) = queued %}
+  {% if queued.sending %}
+  <p class="note sending">Sending now…</p>
+  {% else %}
+  <p class="note">Queued: sends in about <strong>{{ queued.wait }}</strong>. At most one message goes every 2 minutes, and only while <code>serve</code> keeps running.</p>
+  <button type="button" class="secondary" hx-post="{{ queued.cancel_url }}" hx-target="closest .draft" hx-swap="outerHTML">Cancel</button>
+  {% endif %}
+  {% else if let Some(time) = sent_at %}
   <p class="sent-ok">Sent ✓ ({{ time }})</p>
   {% if !message.is_empty() %}
   <p class="note">{{ message }}</p>

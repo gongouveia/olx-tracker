@@ -100,6 +100,32 @@ pub struct DraftFragment {
 pub struct SendResultFragment {
     pub sent_at: Option<String>,
     pub message: String,
+    pub queued: Option<QueuedView>,
+}
+
+/// A pressed draft waiting its turn, or going now
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedView {
+    /// `m:ss` until it goes; empty while it is going
+    pub wait: String,
+    pub sending: bool,
+    pub status_url: String,
+    pub cancel_url: String,
+}
+
+#[derive(Template)]
+#[template(path = "queue.html")]
+pub struct QueueFragment {
+    pub items: Vec<QueueItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueueItem {
+    pub title: String,
+    pub campaign_url: String,
+    pub wait: String,
+    pub sending: bool,
+    pub cancel_url: String,
 }
 
 #[derive(Template)]

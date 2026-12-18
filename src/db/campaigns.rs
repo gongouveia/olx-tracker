@@ -199,16 +199,6 @@ impl Database {
             .optional()?;
         Ok(found.is_some())
     }
-
-    /// When the latest message was sent, in any campaign (`YYYY-MM-DD HH:MM:SS`, UTC)
-    pub fn last_message_sent_at(&self) -> Result<Option<String>> {
-        let latest: Option<String> = self.conn.query_row(
-            "SELECT MAX(created_at) FROM campaign_events WHERE kind = ?1",
-            params![EventKind::MessageSent.as_str()],
-            |row| row.get(0),
-        )?;
-        Ok(latest)
-    }
 }
 
 fn map_campaign(row: &Row) -> rusqlite::Result<Campaign> {
@@ -359,13 +349,11 @@ mod tests {
         assert_eq!(db.sent_listing_ids().unwrap(), vec![3, 7]);
         assert!(db.message_sent_for(7).unwrap());
         assert!(!db.message_sent_for(9).unwrap());
-        assert!(db.last_message_sent_at().unwrap().is_some());
     }
 
     #[test]
     fn test_no_message_sent_yet() {
         let db = Database::open_in_memory().unwrap();
-        assert_eq!(db.last_message_sent_at().unwrap(), None);
         assert_eq!(db.sent_listing_ids().unwrap(), Vec::<i64>::new());
     }
 

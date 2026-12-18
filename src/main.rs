@@ -255,13 +255,16 @@ enum Commands {
         timeout: u64,
     },
 
-    /// Send one chat message to the seller of an ad (asks before sending; needs `login` first)
+    /// Send chat messages to sellers: each is shown and confirmed first, then they go at most one
+    /// every 2 minutes (needs `login` first)
     Message {
-        /// Link to the ad, e.g. <https://www.olx.pt/d/anuncio/...>
-        url: String,
+        /// Ad links, each followed by its message: <URL> <TEXT> [<URL> <TEXT> ...]
+        #[arg(value_name = "URL TEXT")]
+        pairs: Vec<String>,
 
-        /// The message to send
-        text: String,
+        /// A file of `url<TAB>text` lines, one message per line
+        #[arg(long)]
+        file: Option<PathBuf>,
 
         /// Chrome, Edge or Chromium executable (found automatically if omitted)
         #[arg(long, env = "OLX_BROWSER")]
@@ -428,8 +431,8 @@ async fn main() -> Result<()> {
             commands::cmd_llm_test(&stores(&cli.config), RetryPolicy::from_config(&config.api))
                 .await?;
         }
-        Commands::Message { url, text, browser } => {
-            commands::cmd_message(&store, &url, &text, browser).await?;
+        Commands::Message { pairs, file, browser } => {
+            commands::cmd_message(&store, db_path, &pairs, file.as_deref(), browser).await?;
         }
         Commands::Login { browser, timeout } => {
             commands::cmd_login(&store, &config, browser, timeout).await?;

@@ -29,6 +29,7 @@
     <div class="msg bot">Looking for {{ campaign.product }}. Price: {{ campaign.price }}. Place: {{ campaign.place }}.</div>
     <div class="msg bot">Intent: {{ campaign.intent }}, ceiling {{ campaign.ceiling }}. Opportunities below are checked on OLX; nothing is sent to a seller unless you copy a draft and send it yourself.</div>
   </div>
+  <div hx-get="/queue" hx-trigger="load" hx-swap="outerHTML"></div>
   {% include "opportunities.html" %}
   <section class="history">
     <h2>History</h2>

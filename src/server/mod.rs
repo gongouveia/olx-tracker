@@ -21,6 +21,7 @@ mod daemon;
 mod error;
 mod handlers;
 mod models;
+pub mod queue;
 mod routes;
 pub mod sender;
 mod state;
@@ -56,7 +57,7 @@ pub async fn serve(
         timeout: Duration::from_secs(timeout_secs),
         daemon: Arc::new(Mutex::new(None)),
         sender: Arc::new(sender::BrowserSender::beside(&config_path)),
-        send_lock: Arc::new(Mutex::new(())),
+        outbox: Arc::default(),
     };
     let shutdown_state = state.clone();
     let app = build_app(state);
@@ -95,7 +96,7 @@ mod tests {
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
             sender: Arc::new(sender::fake::FakeSender::default()),
-            send_lock: Arc::new(Mutex::new(())),
+            outbox: Arc::default(),
         }
     }
 
@@ -1001,7 +1002,7 @@ mod tests {
             timeout: Duration::from_secs(60),
             daemon: Arc::new(Mutex::new(None)),
             sender: Arc::new(sender::fake::FakeSender::default()),
-            send_lock: Arc::new(Mutex::new(())),
+            outbox: Arc::default(),
         }
     }
 

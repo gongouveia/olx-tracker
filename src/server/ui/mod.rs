@@ -1,6 +1,7 @@
 //! Browser UI served by `serve`: askama pages and htmx fragments, next to the JSON API.
 //! Nothing here calls a model except the Test button in Settings → AI model. A message goes to a
-//! seller only when the user presses Send on a draft they can see (see `send`).
+//! seller only when the user presses Send on a draft they can see, at once or after waiting its
+//! turn in the queue (see `send`).
 
 mod assets;
 mod auth;
@@ -48,7 +49,10 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route("/campaigns/:id/check", post(campaigns::check))
         .route("/campaigns/:id/copy", post(campaigns::copy))
         .route("/campaigns/:id/listings/:listing_id/draft", post(campaigns::draft))
-        .route("/campaigns/:id/listings/:listing_id/send", post(send::send))
+        .route("/campaigns/:id/listings/:listing_id/send", post(send::send).get(send::status))
+        .route("/campaigns/:id/listings/:listing_id/send/cancel", post(send::cancel))
+        .route("/queue", get(send::queue))
+        .route("/queue/:entry_id/cancel", post(send::cancel_queued))
         .route("/campaigns/:id/listings/:listing_id/skip", post(campaigns::skip))
         .route("/campaigns/:id/listings/:listing_id/delete", post(campaigns::delete))
         .route("/campaigns/:id/hidden/:listing_id/restore", post(campaigns::restore))

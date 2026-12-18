@@ -11,6 +11,7 @@ pub mod format;
 pub mod llm;
 pub mod negotiation;
 pub mod notify;
+pub mod outbox;
 pub mod preferences;
 pub mod secret;
 pub mod server;

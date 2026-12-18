@@ -99,8 +99,9 @@ Only state what is true and what you confirmed:
 ## Sending
 
 A skill shows the draft and waits for your OK. It then sends it with
-`olx-tracker message <ad-url> "<text>"`, which asks once more before clicking send. Where that
-command isn't available yet, the skill gives you the text to paste into OLX yourself.
+`olx-tracker message <ad-url> "<text>"`, which asks once more before sending and sends at most
+one message every 2 minutes. Where that command isn't available yet, the skill gives you the text
+to paste into OLX yourself.
 
 ## Drafts in the web UI
 

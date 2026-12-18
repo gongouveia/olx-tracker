@@ -58,8 +58,8 @@ Check before showing it:
 Show the message and the price reasoning, and ask whether to send it. Then:
 
 - If `olx-tracker message` exists (`olx-tracker --help` lists it), run
-  `olx-tracker message "<ad-url>" "<message>"`. It opens the ad and asks once more before
-  sending.
+  `olx-tracker message "<ad-url>" "<message>"`. It asks once more, then opens the ad and
+  sends it. It sends at most one message every 2 minutes, so it may wait with a countdown.
 - Otherwise, give the message for the user to paste into the OLX chat.
 
 One message per ad. If the seller counters, the reply is the user's to write.
