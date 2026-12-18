@@ -72,7 +72,6 @@ pub struct SearchStats {
     pub last_updated_at: Option<String>,
 }
 
-
 #[derive(Debug)]
 pub struct Database {
     pub(super) conn: Connection,
