@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 
 use olx_tracker::api::RetryPolicy;
 use olx_tracker::auth::{CredentialStore, jwt};
-use olx_tracker::llm::API_KEY_PREFIX;
 use olx_tracker::llm::client::OPENROUTER_BASE_URL;
+use olx_tracker::llm::setup::{self, API_KEY_SETTING, MODEL_SETTING, PROVIDER_SETTING};
 use olx_tracker::notify::google_chat::validate_webhook_url;
 use olx_tracker::settings::SettingsStore;
 use olx_tracker::{Config, Secret};
@@ -14,9 +14,9 @@ use olx_tracker::{Config, Secret};
 pub const ACCESS_TOKEN_KEY: &str = "olx.access_token";
 pub const MY_ADDRESS_KEY: &str = "olx.my_address";
 pub const GOOGLE_CHAT_KEY: &str = "olx.google_chat";
-pub const LLM_API_KEY_KEY: &str = "llm.api_key";
-pub const LLM_PROVIDER_KEY: &str = "llm.provider";
-pub const LLM_MODEL_KEY: &str = "llm.model";
+pub const LLM_API_KEY_KEY: &str = API_KEY_SETTING;
+pub const LLM_PROVIDER_KEY: &str = PROVIDER_SETTING;
+pub const LLM_MODEL_KEY: &str = MODEL_SETTING;
 const KNOWN_KEYS: &str =
     "olx.access_token, olx.my_address, olx.google_chat, llm.api_key, llm.provider, llm.model";
 const READABLE_KEYS: &str = "olx.my_address, llm.provider, llm.model";
@@ -181,30 +181,20 @@ fn save_google_chat(store: &CredentialStore, raw: &str) -> Result<String> {
 
 /// Saves the `OpenRouter` API key as a secret; an empty value clears it. Errors never quote it.
 fn save_llm_api_key(store: &CredentialStore, raw: &str) -> Result<String> {
-    let key = raw.trim();
-    if key.is_empty() {
+    let Some(key) = setup::parse_api_key(raw)? else {
         store.set_llm_api_key(None)?;
         return Ok(format!("Cleared {LLM_API_KEY_KEY}."));
-    }
-    if !key.starts_with(API_KEY_PREFIX) || key.chars().any(|c| c.is_whitespace() || c.is_control())
-    {
-        bail!("An OpenRouter API key starts with {API_KEY_PREFIX:?} and has no spaces");
-    }
-    store.set_llm_api_key(Some(&Secret::new(key)))?;
+    };
+    store.set_llm_api_key(Some(&key))?;
     Ok(format!("Saved {LLM_API_KEY_KEY} to {}.", store.path().display()))
 }
 
 /// Saves the `OpenRouter` provider prefix, e.g. `anthropic`; an empty value clears it
 fn save_llm_provider(store: &SettingsStore, raw: &str) -> Result<String> {
-    let provider = raw.trim();
-    if provider.is_empty() {
+    let Some(provider) = setup::parse_provider(raw)? else {
         store.set_llm_provider(None)?;
         return Ok(format!("Cleared {LLM_PROVIDER_KEY}."));
-    }
-    let valid = provider.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if !valid {
-        bail!("The provider is a lowercase OpenRouter prefix such as anthropic or openai");
-    }
+    };
     store.set_llm_provider(Some(provider))?;
     Ok(format!(
         "Saved {LLM_PROVIDER_KEY} = {provider:?}. Its cheapest model is used unless {LLM_MODEL_KEY} is set."
@@ -213,16 +203,12 @@ fn save_llm_provider(store: &SettingsStore, raw: &str) -> Result<String> {
 
 /// Pins an `OpenRouter` model id; an empty value goes back to the automatic, cheapest choice
 fn save_llm_model(store: &SettingsStore, raw: &str) -> Result<String> {
-    let model = raw.trim();
-    if model.is_empty() {
+    let Some(model) = setup::parse_model(raw)? else {
         store.set_llm_model(None)?;
         return Ok(format!(
             "Cleared {LLM_MODEL_KEY}: the provider's cheapest model is picked automatically."
         ));
-    }
-    if !model.contains('/') || model.chars().any(char::is_whitespace) {
-        bail!("The model is an OpenRouter id such as anthropic/claude-haiku-5.5");
-    }
+    };
     store.set_llm_model(Some(model))?;
     Ok(format!("Saved {LLM_MODEL_KEY} = {model:?}."))
 }

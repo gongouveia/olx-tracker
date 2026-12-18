@@ -15,6 +15,7 @@ const MY_ADDRESS: &str = "my_address";
 const LLM_SECTION: &str = "llm";
 const LLM_PROVIDER: &str = "provider";
 const LLM_MODEL: &str = "model";
+const LLM_MONTHLY_CAP: &str = "monthly_cap";
 
 #[derive(Debug, Clone)]
 pub struct SettingsStore {
@@ -66,6 +67,15 @@ impl SettingsStore {
 
     pub fn set_llm_model(&self, model: Option<&str>) -> Result<()> {
         self.set(LLM_SECTION, LLM_MODEL, model)
+    }
+
+    /// The monthly LLM usage cap, e.g. `2.50 eur` or `200 requests`; `None` means no cap
+    pub fn llm_monthly_cap(&self) -> Result<Option<String>> {
+        self.get(LLM_SECTION, LLM_MONTHLY_CAP)
+    }
+
+    pub fn set_llm_monthly_cap(&self, cap: Option<&str>) -> Result<()> {
+        self.set(LLM_SECTION, LLM_MONTHLY_CAP, cap)
     }
 
     fn get(&self, section: &str, key: &str) -> Result<Option<String>> {
@@ -201,9 +211,11 @@ mod tests {
         store.set_llm_provider(Some("anthropic")).unwrap();
         store.set_llm_model(Some("anthropic/x")).unwrap();
         store.set_llm_model(None).unwrap();
+        store.set_llm_monthly_cap(Some("2.50 eur")).unwrap();
 
         assert_eq!(store.llm_provider().unwrap().as_deref(), Some("anthropic"));
         assert_eq!(store.llm_model().unwrap(), None);
+        assert_eq!(store.llm_monthly_cap().unwrap().as_deref(), Some("2.50 eur"));
         assert_eq!(store.my_address().unwrap().as_deref(), Some("Porto"));
     }
 

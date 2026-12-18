@@ -100,6 +100,27 @@ impl SettingsForm {
     }
 }
 
+/// The typed-in `OpenRouter` key. Not `Debug`, so it cannot reach a log by accident.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct LlmKeyForm {
+    pub api_key: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct LlmModelForm {
+    pub provider: String,
+    pub model: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct LlmCapForm {
+    pub cap_unit: String,
+    pub cap_amount: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct SavedQuery {

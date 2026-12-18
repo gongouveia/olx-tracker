@@ -459,6 +459,16 @@ experimental variants are skipped). The list is cached for 24 hours in `llm_mode
 next to `settings.toml`; if it can't be fetched, a built-in default per provider is used
 (`anthropic/claude-haiku-5.5`, `openai/gpt-5-nano`).
 
+The same setup is in the web UI (`olx-tracker serve`) under **Settings → Connections → AI
+model**: save a key (only `sk-or-…abcd` is shown afterwards, never the key), pick a provider,
+see the auto-selected model or change it, press **Test** for one tiny request, or
+**Disconnect** to delete the key. There you can also set an optional **monthly cap** in € or
+requests. Usage is counted in `llm_usage.json` next to `settings.toml`, with the cost estimated
+from the token counts OpenRouter returns and the cached model prices (converted from US dollars
+at a fixed rough rate). At the cap every LLM request is refused until the next month (UTC) or a
+higher cap, and the chat keeps using its guided steps. OpenRouter's own credit limit on the key
+works as a hard stop too.
+
 ### OLX Access Token
 
 Search is public, so no token is needed to track listings. For features tied to your account,

@@ -9,6 +9,7 @@ use crate::server::AppState;
 use crate::settings::SettingsStore;
 
 use super::forms::{SavedQuery, SettingsForm};
+use super::llm::{LlmView, llm_view};
 use super::views::{self, PreviewFragment, SettingsPage};
 use super::{UiError, current_hour, open_db, redirect, render};
 
@@ -23,7 +24,9 @@ pub async fn page(
     Query(query): Query<SavedQuery>,
 ) -> Result<Html<String>, UiError> {
     let fields = Preferences::load(&settings_store(&state))?.to_fields();
-    settings_page(&state, fields, None, !query.saved.is_empty())
+    let notice = Some(query.notice).filter(|notice| !notice.is_empty());
+    let llm = llm_view(&state, notice, None)?;
+    settings_page(&state, fields, None, !query.saved.is_empty(), llm)
 }
 
 pub async fn save(
@@ -37,7 +40,10 @@ pub async fn save(
             preferences.save(&settings_store(&state))?;
             Ok(redirect(&headers, SAVED_PATH))
         }
-        Err(message) => Ok(settings_page(&state, fields, Some(message), false)?.into_response()),
+        Err(message) => {
+            let llm = llm_view(&state, None, None)?;
+            Ok(settings_page(&state, fields, Some(message), false, llm)?.into_response())
+        }
     }
 }
 
@@ -46,14 +52,15 @@ pub async fn preview(Form(form): Form<SettingsForm>) -> Result<Html<String>, UiE
     render(&PreviewFragment { preview: views::preview(&fields, current_hour()) })
 }
 
-fn settings_page(
+pub fn settings_page(
     state: &AppState,
     fields: crate::preferences::PreferenceFields,
     error: Option<String>,
     saved: bool,
+    llm: LlmView,
 ) -> Result<Html<String>, UiError> {
     let db = open_db(state)?;
     let nav = views::nav(&db, state)?;
     let preview = views::preview(&fields, current_hour());
-    render(&SettingsPage { nav, form: views::settings_view(fields, error), preview, saved })
+    render(&SettingsPage { nav, form: views::settings_view(fields, error), preview, saved, llm })
 }

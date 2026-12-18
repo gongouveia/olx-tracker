@@ -110,6 +110,7 @@ pub struct SettingsPage {
     pub form: SettingsView,
     pub preview: DraftView,
     pub saved: bool,
+    pub llm: super::llm::LlmView,
 }
 
 #[derive(Template)]
