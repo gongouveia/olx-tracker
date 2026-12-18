@@ -41,5 +41,66 @@
   </form>
   <h2>Preview</h2>
   {% include "preview.html" %}
+  <h2>Connections</h2>
+  <section id="ai-model" class="settings-form">
+    <h3>AI model</h3>
+    <p class="hint">Optional. One OpenRouter key gives access to Claude, OpenAI and other providers. Without it everything works as before, with the guided chat and the rule-based drafts. OpenRouter's own credit limit on the key works as a hard stop too.</p>
+    {% if let Some(notice) = llm.notice %}
+    <div class="notice ok">{{ notice }}</div>
+    {% endif %}
+    {% if let Some(error) = llm.error %}
+    <div class="notice error">{{ error }}</div>
+    {% endif %}
+    {% if llm.paused %}
+    <div class="notice error">Monthly cap reached: AI features are paused and the chat uses the guided steps until next month or a higher cap.</div>
+    {% endif %}
+    <fieldset>
+      <legend>OpenRouter key</legend>
+      {% if let Some(masked) = llm.masked_key %}
+      <p>Connected key: <code>{{ masked }}</code></p>
+      {% else %}
+      <p class="muted">No key saved.</p>
+      {% endif %}
+      <form method="post" action="/settings/llm/key" autocomplete="off">
+        <label>New key <input type="password" name="api_key" value="" placeholder="sk-or-…" autocomplete="off" spellcheck="false"></label>
+        <button type="submit">Save key</button>
+      </form>
+      {% if llm.masked_key.is_some() %}
+      <form method="post" action="/settings/llm/disconnect">
+        <button type="submit">Disconnect</button>
+      </form>
+      {% endif %}
+    </fieldset>
+    <fieldset>
+      <legend>Provider and model</legend>
+      <form method="post" action="/settings/llm/model">
+        <label>Provider <select name="provider">
+          {% for option in llm.providers %}
+          <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select></label>
+        <p>Model: {% if let Some(model) = llm.model %}<code>{{ model }}</code>{% else %}<span class="muted">pick a provider</span>{% endif %}</p>
+        <label>Change model (an OpenRouter id; empty picks the cheapest) <input type="text" name="model" value="{{ llm.pinned }}" maxlength="200" spellcheck="false"></label>
+        <button type="submit">Save provider and model</button>
+      </form>
+      <form method="post" action="/settings/llm/test">
+        <button type="submit">Test</button>
+        <span class="hint">Sends one tiny request to check the key and the model.</span>
+      </form>
+    </fieldset>
+    <fieldset>
+      <legend>Monthly cap</legend>
+      <p class="hint">Usage this month: {{ llm.usage }}</p>
+      <form method="post" action="/settings/llm/cap">
+        <label>Cap <select name="cap_unit">
+          {% for option in llm.cap_units %}
+          <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select></label>
+        <label>Amount <input type="text" name="cap_amount" value="{{ llm.cap_amount }}" inputmode="decimal" maxlength="12"></label>
+        <button type="submit">Save cap</button>
+      </form>
+    </fieldset>
+  </section>
 </section>
 {% endblock %}

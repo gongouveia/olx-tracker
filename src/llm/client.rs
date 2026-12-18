@@ -6,6 +6,7 @@ use reqwest::{Client, Response};
 use serde::{Deserialize, Serialize};
 
 use super::models::{ModelCache, ModelInfo, ModelsResponse, cheapest_model, fallback_model};
+use super::usage::{UsageGuard, current_month};
 use crate::api::RetryPolicy;
 use crate::api::client::send_with_retry;
 use crate::secret::Secret;
@@ -38,6 +39,16 @@ struct ChatRequest<'a> {
 #[derive(Deserialize)]
 struct ChatResponse {
     choices: Vec<Choice>,
+    #[serde(default)]
+    usage: Option<TokenUsage>,
+}
+
+#[derive(Deserialize)]
+struct TokenUsage {
+    #[serde(default)]
+    prompt_tokens: u32,
+    #[serde(default)]
+    completion_tokens: u32,
 }
 
 #[derive(Deserialize)]
@@ -73,11 +84,24 @@ pub struct OpenRouterClient {
     base_url: String,
     client: Client,
     retry: RetryPolicy,
+    usage: Option<UsageGuard>,
 }
 
 impl OpenRouterClient {
     pub fn new(api_key: Secret, retry: RetryPolicy) -> Self {
-        Self { api_key, base_url: OPENROUTER_BASE_URL.to_owned(), client: Client::new(), retry }
+        Self {
+            api_key,
+            base_url: OPENROUTER_BASE_URL.to_owned(),
+            client: Client::new(),
+            retry,
+            usage: None,
+        }
+    }
+
+    /// Counts every chat request and refuses new ones once the monthly cap is reached
+    pub fn with_usage(mut self, usage: UsageGuard) -> Self {
+        self.usage = Some(usage);
+        self
     }
 
     /// Points the client at another server, e.g. a test double
@@ -98,13 +122,18 @@ impl OpenRouterClient {
         Ok(body.data)
     }
 
-    /// Sends OpenAI-format messages and returns the reply text
+    /// Sends OpenAI-format messages and returns the reply text. With a usage guard, fails with
+    /// [`super::usage::CapReached`] instead of sending once the monthly cap is reached.
     pub async fn chat(
         &self,
         model: &str,
         messages: &[ChatMessage],
         max_tokens: u32,
     ) -> Result<String> {
+        let month = current_month();
+        if let Some(usage) = &self.usage {
+            usage.check(&month)?;
+        }
         let url = format!("{}/chat/completions", self.base_url);
         let body =
             serde_json::to_vec(&ChatRequest { model, messages, max_tokens, temperature: 0.2 })?;
@@ -124,6 +153,14 @@ impl OpenRouterClient {
         let response = check_status(response).await?;
         let reply: ChatResponse =
             response.json().await.context("OpenRouter sent a reply that could not be read")?;
+        if let Some(usage) = &self.usage {
+            let tokens = reply.usage.as_ref();
+            let prompt = tokens.map_or(0, |t| t.prompt_tokens);
+            let completion = tokens.map_or(0, |t| t.completion_tokens);
+            if let Err(err) = usage.record(&month, model, prompt, completion) {
+                tracing::warn!("{err:#}");
+            }
+        }
         reply
             .choices
             .into_iter()
@@ -365,6 +402,38 @@ mod tests {
             "{printed}"
         );
         assert!(!printed.contains(KEY), "{printed}");
+    }
+
+    #[tokio::test]
+    async fn test_chat_records_usage_then_refuses_at_cap_without_calling_openrouter() {
+        use crate::llm::models::tests::model;
+        use crate::llm::usage::{CapReached, UsageCap};
+
+        let server = MockServer::start().await;
+        let reply = serde_json::json!({
+            "choices": [{"message": {"content": "OK"}}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500},
+        });
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(reply))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let guard = UsageGuard::in_dir(dir.path(), Some(UsageCap::Euros(0.001)));
+        guard.cache.save(&[model("m/x", "0.000001", "0.000002", 1)], 1).unwrap();
+        let client = client(&server).with_usage(guard.clone());
+
+        client.chat("m/x", &[ChatMessage::user("hi")], 5).await.unwrap();
+        let err = client.chat("m/x", &[ChatMessage::user("hi")], 5).await.unwrap_err();
+
+        let usage = guard.ledger.load(&current_month());
+        assert_eq!(usage.requests, 1);
+        assert!(usage.cost_eur > 0.001, "{usage:?}");
+        assert_eq!(
+            err.downcast_ref::<CapReached>(),
+            Some(&CapReached { cap: UsageCap::Euros(0.001) })
+        );
     }
 
     #[test]

@@ -843,3 +843,157 @@ async fn test_send_without_olx_connected_is_refused() {
     assert!(page.contains("OLX is not connected"), "{page}");
     assert_eq!(harness.sender.calls(), Vec::<(String, String)>::new());
 }
+
+const OR_KEY: &str = "sk-or-v1-very-secret-wxyz";
+
+fn llm_location(notice: &str) -> String {
+    format!("/settings?notice={}#ai-model", urlencoding::encode(notice))
+}
+
+fn reach_request_cap(harness: &Harness) {
+    std::fs::write(
+        harness.path(SETTINGS_FILE),
+        "[llm]\nprovider = \"anthropic\"\nmonthly_cap = \"1 requests\"\n",
+    )
+    .unwrap();
+    crate::llm::usage::UsageLedger::in_dir(harness.dir.path())
+        .record(&crate::llm::usage::current_month(), 0.0)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn test_llm_key_is_saved_and_only_shown_masked() {
+    let harness = Harness::new(None);
+
+    let response = harness.post("/settings/llm/key", &[("api_key", &format!(" {OR_KEY} "))]).await;
+    let html = body_text(harness.get("/settings", None).await).await;
+
+    let credentials = std::fs::read_to_string(harness.path(CREDENTIALS_FILE)).unwrap();
+    assert_eq!(location(&response), llm_location("Saved the OpenRouter key."));
+    assert!(credentials.contains(OR_KEY), "the key is stored in credentials.toml");
+    assert!(html.contains("sk-or-…wxyz") && !html.contains("very-secret"), "{html}");
+}
+
+#[tokio::test]
+async fn test_llm_bad_key_is_rejected_without_echoing_it() {
+    let harness = Harness::new(None);
+
+    let html =
+        body_text(harness.post("/settings/llm/key", &[("api_key", "sk-ant-very-secret")]).await)
+            .await;
+
+    assert!(
+        html.contains("starts with &#34;sk-or-&#34;") || html.contains("starts with"),
+        "{html}"
+    );
+    assert!(!html.contains("very-secret"), "{html}");
+    assert!(!harness.path(CREDENTIALS_FILE).exists());
+}
+
+#[tokio::test]
+async fn test_llm_empty_key_asks_for_one_and_keeps_the_saved_key() {
+    let harness = Harness::new(None);
+    harness.post("/settings/llm/key", &[("api_key", OR_KEY)]).await;
+
+    let html = body_text(harness.post("/settings/llm/key", &[("api_key", " ")]).await).await;
+
+    let credentials = std::fs::read_to_string(harness.path(CREDENTIALS_FILE)).unwrap();
+    assert!(html.contains("Paste an OpenRouter key first"), "{html}");
+    assert!(credentials.contains(OR_KEY));
+}
+
+#[tokio::test]
+async fn test_llm_disconnect_deletes_the_key() {
+    let harness = Harness::new(None);
+    harness.post("/settings/llm/key", &[("api_key", OR_KEY)]).await;
+
+    let response = harness.post("/settings/llm/disconnect", &[]).await;
+    let html = body_text(harness.get("/settings", None).await).await;
+
+    let credentials = std::fs::read_to_string(harness.path(CREDENTIALS_FILE)).unwrap();
+    assert_eq!(location(&response), llm_location("Disconnected: the OpenRouter key is deleted."));
+    assert!(!credentials.contains(OR_KEY));
+    assert!(html.contains("No key saved."), "{html}");
+}
+
+#[tokio::test]
+async fn test_llm_provider_shows_the_auto_model_then_the_override() {
+    let harness = Harness::new(None);
+
+    harness.post("/settings/llm/model", &[("provider", "anthropic"), ("model", "")]).await;
+    let auto = body_text(harness.get("/settings", None).await).await;
+    harness
+        .post("/settings/llm/model", &[("provider", "anthropic"), ("model", "anthropic/claude-x")])
+        .await;
+    let pinned = body_text(harness.get("/settings", None).await).await;
+
+    let fallback = crate::llm::fallback_model("anthropic").unwrap();
+    assert!(auto.contains(&format!("{fallback} (auto, cheapest)")), "{auto}");
+    assert!(auto.contains("<option value=\"anthropic\" selected>"), "{auto}");
+    assert!(pinned.contains("value=\"anthropic/claude-x\""), "{pinned}");
+}
+
+#[tokio::test]
+async fn test_llm_bad_model_shows_the_error_and_saves_nothing() {
+    let harness = Harness::new(None);
+
+    let html = body_text(
+        harness.post("/settings/llm/model", &[("provider", "anthropic"), ("model", "haiku")]).await,
+    )
+    .await;
+
+    assert!(html.contains("OpenRouter id"), "{html}");
+    assert!(!harness.path(SETTINGS_FILE).exists());
+}
+
+#[tokio::test]
+async fn test_llm_cap_is_saved_cleared_and_validated() {
+    let harness = Harness::new(None);
+
+    let saved =
+        harness.post("/settings/llm/cap", &[("cap_unit", "eur"), ("cap_amount", "2,5")]).await;
+    let stored = std::fs::read_to_string(harness.path(SETTINGS_FILE)).unwrap();
+    let bad = body_text(
+        harness.post("/settings/llm/cap", &[("cap_unit", "requests"), ("cap_amount", "-1")]).await,
+    )
+    .await;
+    let cleared = harness.post("/settings/llm/cap", &[("cap_unit", ""), ("cap_amount", "9")]).await;
+
+    assert_eq!(location(&saved), llm_location("Saved the monthly cap."));
+    assert!(stored.contains("monthly_cap = \"2.50 eur\""), "{stored}");
+    assert!(bad.contains("positive whole number"), "{bad}");
+    assert_eq!(location(&cleared), llm_location("Removed the monthly cap."));
+    assert!(!std::fs::read_to_string(harness.path(SETTINGS_FILE)).unwrap().contains("monthly_cap"));
+}
+
+#[tokio::test]
+async fn test_llm_page_says_paused_at_the_cap() {
+    let harness = Harness::new(None);
+    reach_request_cap(&harness);
+
+    let html = body_text(harness.get("/settings", None).await).await;
+
+    assert!(html.contains("Monthly cap reached"), "{html}");
+    assert!(html.contains("<option value=\"requests\" selected>"), "{html}");
+}
+
+#[tokio::test]
+async fn test_llm_test_at_the_cap_refuses_before_any_request() {
+    let harness = Harness::new(None);
+    harness.post("/settings/llm/key", &[("api_key", OR_KEY)]).await;
+    reach_request_cap(&harness);
+
+    let html = body_text(harness.post("/settings/llm/test", &[]).await).await;
+
+    assert!(html.contains("The monthly LLM cap of 1 requests is reached"), "{html}");
+    assert!(!html.contains("very-secret"), "{html}");
+}
+
+#[tokio::test]
+async fn test_llm_test_without_a_key_explains_the_setup() {
+    let harness = Harness::new(None);
+
+    let html = body_text(harness.post("/settings/llm/test", &[]).await).await;
+
+    assert!(html.contains("Set llm.api_key and llm.provider first"), "{html}");
+}

@@ -49,11 +49,22 @@ pub(crate) struct ModelsResponse {
 }
 
 impl ModelInfo {
-    /// Prompt plus completion price per token; `None` when either is missing or unparsable
+    /// Prompt and completion prices in USD per token; `None` when either is missing or invalid
+    pub fn prices(&self) -> Option<(f64, f64)> {
+        let parse = |p: &Option<String>| {
+            p.as_deref()?.trim().parse::<f64>().ok().filter(|price| *price >= 0.0)
+        };
+        Some((parse(&self.pricing.prompt)?, parse(&self.pricing.completion)?))
+    }
+
+    /// Prompt plus completion price per token
     fn price(&self) -> Option<f64> {
-        let parse = |p: &Option<String>| p.as_deref()?.trim().parse::<f64>().ok();
-        let total = parse(&self.pricing.prompt)? + parse(&self.pricing.completion)?;
-        (total >= 0.0).then_some(total)
+        self.prices().map(|(prompt, completion)| prompt + completion)
+    }
+
+    /// The provider prefix of the id, e.g. `anthropic` for `anthropic/claude-haiku`
+    pub fn provider(&self) -> Option<&str> {
+        self.id.split_once('/').map(|(provider, _)| provider)
     }
 
     /// Takes text in and gives only text out
@@ -88,6 +99,17 @@ pub fn cheapest_model<'a>(models: &'a [ModelInfo], provider: &str) -> Option<&'a
         .map(|(_, m)| m)
 }
 
+/// Every provider that has a text chat model in `models` or a fallback constant, sorted
+pub fn providers(models: &[ModelInfo]) -> Vec<String> {
+    let listed =
+        models.iter().filter(|m| m.is_stable() && m.is_text_chat()).filter_map(ModelInfo::provider);
+    let mut names: Vec<String> =
+        listed.chain(FALLBACK_MODELS.iter().map(|(name, _)| *name)).map(str::to_owned).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 pub fn fallback_model(provider: &str) -> Option<&'static str> {
     FALLBACK_MODELS.iter().find(|(name, _)| *name == provider).map(|(_, id)| *id)
 }
@@ -120,10 +142,19 @@ impl ModelCache {
 
     /// The cached list when it is younger than the TTL at `now` (unix seconds)
     pub fn load_fresh(&self, now: i64) -> Option<Vec<ModelInfo>> {
-        let content = std::fs::read_to_string(&self.path).ok()?;
-        let file: CacheFile = serde_json::from_str(&content).ok()?;
+        let file = self.read()?;
         let age = now - file.fetched_at;
         (0..CACHE_TTL_SECS).contains(&age).then_some(file.models)
+    }
+
+    /// The cached list whatever its age, e.g. for prices and the provider picker
+    pub fn load_any(&self) -> Option<Vec<ModelInfo>> {
+        self.read().map(|file| file.models)
+    }
+
+    fn read(&self) -> Option<CacheFile> {
+        let content = std::fs::read_to_string(&self.path).ok()?;
+        serde_json::from_str(&content).ok()
     }
 
     pub fn save(&self, models: &[ModelInfo], now: i64) -> Result<()> {
@@ -219,6 +250,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn test_providers_come_from_the_list_and_the_fallbacks() {
+        let mut models = sample_models();
+        models.push(model("google/gemini-flash", "0.1", "0.1", 1));
+        assert_eq!(providers(&models), ["anthropic", "google", "openai"]);
+        assert_eq!(providers(&[]), ["anthropic", "openai"]);
+    }
+
+    #[test]
+    fn test_prices_reject_missing_or_negative() {
+        let priced = model("a/m", "0.1", "0.2", 1);
+        let negative = model("a/r", "-1", "0", 1);
+        assert_eq!(priced.prices(), Some((0.1, 0.2)));
+        assert_eq!(negative.prices(), None);
+    }
+
+    #[test]
     fn test_cache_fresh_then_stale() {
         let dir = tempfile::tempdir().unwrap();
         let cache = ModelCache::in_dir(dir.path());
@@ -228,5 +275,6 @@ pub(crate) mod tests {
 
         assert_eq!(cache.load_fresh(100 + CACHE_TTL_SECS - 1), Some(sample_models()));
         assert!(cache.load_fresh(100 + CACHE_TTL_SECS).is_none());
+        assert_eq!(cache.load_any(), Some(sample_models()));
     }
 }

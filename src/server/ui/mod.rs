@@ -1,11 +1,12 @@
 //! Browser UI served by `serve`: askama pages and htmx fragments, next to the JSON API.
-//! Nothing here calls a model. A message goes to a seller only when the user presses Send on a
-//! draft they can see (see `send`).
+//! Nothing here calls a model except the Test button in Settings → AI model. A message goes to a
+//! seller only when the user presses Send on a draft they can see (see `send`).
 
 mod assets;
 mod auth;
 mod campaigns;
 mod forms;
+mod llm;
 mod send;
 mod settings;
 mod views;
@@ -54,6 +55,11 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route("/campaigns/:id/listings/:listing_id/bought", post(campaigns::bought))
         .route("/settings", get(settings::page).post(settings::save))
         .route("/settings/preview", post(settings::preview))
+        .route("/settings/llm/key", post(llm::save_key))
+        .route("/settings/llm/disconnect", post(llm::disconnect))
+        .route("/settings/llm/model", post(llm::save_model))
+        .route("/settings/llm/cap", post(llm::save_cap))
+        .route("/settings/llm/test", post(llm::test))
         .layer(from_fn_with_state(state, auth::require_access));
     public.merge(protected).layer(from_fn(auth::reject_cross_site))
 }
