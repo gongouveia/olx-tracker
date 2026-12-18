@@ -1,10 +1,15 @@
 //! A string that must never reach logs, error messages or `{:?}` output.
 
 use std::fmt;
+use std::path::Path;
 
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 const REDACTED: &str = "Secret([REDACTED])";
+
+/// Suffix of a variable that names a file holding the secret, e.g. a Docker secret
+pub const FILE_ENV_SUFFIX: &str = "_FILE";
 
 /// Holds a credential (token, API key, webhook URL with an embedded token).
 ///
@@ -52,6 +57,24 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// Reads a secret from a file such as `/run/secrets/<name>`, without its trailing newline
+pub fn read_secret_file(path: &Path) -> Result<Secret> {
+    let content = std::fs::read_to_string(path)
+        .with_context(|| format!("Failed to read secret file {}", path.display()))?;
+    let value = content.trim_end_matches(['\r', '\n']);
+    if value.is_empty() {
+        bail!("Secret file {} is empty", path.display());
+    }
+    Ok(Secret::new(value))
+}
+
+/// The secret in the file named by `<var>_FILE`, or `None` when that variable is unset
+pub fn secret_from_env_file(var: &str) -> Result<Option<Secret>> {
+    std::env::var_os(format!("{var}{FILE_ENV_SUFFIX}"))
+        .map(|path| read_secret_file(Path::new(&path)))
+        .transpose()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +107,37 @@ mod tests {
         assert!(!secret.matches("key-12"));
         assert!(!secret.matches("key-1234"));
         assert!(!secret.matches(""));
+    }
+
+    #[test]
+    fn test_secret_file_is_read_without_the_trailing_newline() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("key");
+        std::fs::write(&path, "test_key\r\n").unwrap();
+
+        let secret = read_secret_file(&path).unwrap();
+
+        assert_eq!(secret.expose(), "test_key");
+        assert!(!format!("{secret:?}").contains("test_key"));
+    }
+
+    #[test]
+    fn test_empty_or_missing_secret_file_is_an_error_naming_only_the_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = dir.path().join("empty");
+        std::fs::write(&empty, "\n").unwrap();
+
+        let empty_err = format!("{:?}", read_secret_file(&empty).unwrap_err());
+        let missing_err = format!("{:?}", read_secret_file(&dir.path().join("none")).unwrap_err());
+
+        assert!(empty_err.contains("is empty"), "{empty_err}");
+        assert!(missing_err.contains("Failed to read secret file"), "{missing_err}");
+    }
+
+    #[test]
+    fn test_unset_file_variable_gives_no_secret() {
+        let secret = secret_from_env_file("OLX_TRACKER_TEST_VARIABLE_THAT_IS_NEVER_SET").unwrap();
+
+        assert!(secret.is_none());
     }
 }

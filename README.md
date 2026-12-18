@@ -52,7 +52,114 @@ cd olx-tracker
 cargo build --release
 ```
 
-This fork has not published a release yet, so build from source.
+This fork has not published a release yet, so build from source, or run it with Docker (see
+[Run with Docker](#run-with-docker)).
+
+## Run with Docker
+
+`docker compose up -d` builds the image and starts two services that share one volume:
+
+- **`daemon`** runs `olx-tracker daemon`, checking your tracked searches every 30 minutes.
+- **`web`** runs `olx-tracker serve`, the HTTP API and campaign UI, at <http://127.0.0.1:8080/>.
+
+```bash
+git clone https://github.com/gongouveia/olx-tracker
+cd olx-tracker
+docker compose up -d                                  # build and start both services
+docker compose run --rm daemon search "ps5"           # one-off commands go through the daemon service
+docker compose run --rm daemon add --name "PS5" --keyword "ps5" --max-price 350
+docker compose logs -f daemon                         # follow the daemon's log
+docker compose down                                   # stop (the data volume stays)
+```
+
+The image is a multi-stage build: a Rust build stage and a `debian:trixie-slim` runtime holding
+only the binary and CA certificates. It runs as the unprivileged `olx` user, and its healthcheck
+probes `serve`'s `/health`. Settings that compose reads from the shell or a `.env` file:
+
+| Variable | Default | What it sets |
+|----------|---------|--------------|
+| `OLX_TRACKER_CONFIG` | `./config.docker.toml` | Config file mounted read-only as `/data/config.toml` |
+| `OLX_TRACKER_INTERVAL` | `30` | Daemon check interval, in minutes |
+| `OLX_TRACKER_PORT` | `8080` | Host port of the web UI (always on `127.0.0.1`) |
+| `RUST_LOG` | `info` | Log level, e.g. `debug` or `olx_tracker=debug` |
+
+### Where the data lives
+
+Everything is in the `olx-data` volume, mounted at `/data` in both containers:
+
+```
+/data/
+├── config.toml        # your config, mounted read-only from the host
+├── olx-tracker.db     # SQLite in WAL mode, so the daemon writes while the UI reads
+├── settings.toml      # plain settings written by `set`
+└── credentials.toml   # secrets written by `set`
+```
+
+The tracker keeps `settings.toml` and `credentials.toml` beside its config file, which is why the
+config is mounted into the volume. Start from [`config.docker.toml`](config.docker.toml): copy it
+to `config.toml`, edit it, and set `OLX_TRACKER_CONFIG=./config.toml`.
+
+Back up the volume (the volume's full name has your project folder as a prefix, see
+`docker volume ls`):
+
+```bash
+docker run --rm -v olx-tracker_olx-data:/data -v "$PWD":/backup debian:trixie-slim \
+  tar czf /backup/olx-data.tgz -C /data .
+```
+
+To update, pull the new code and rebuild: `git pull && docker compose up -d --build`.
+
+### Secrets
+
+Secrets never go in the image, the compose file or `config.toml`. Two ways in:
+
+1. **`set`, into the volume.** Each is prompted, so it stays out of shell history:
+
+   ```bash
+   docker compose run --rm daemon set olx.access_token
+   docker compose run --rm daemon set olx.google_chat
+   docker compose run --rm daemon set llm.api_key
+   ```
+
+2. **Docker secrets, or any file, through `_FILE` variables.** `OLX_DISCORD_WEBHOOK_FILE`,
+   `OLX_WEBHOOK_FILE` and `API_KEY_FILE` name a file holding the value; the plain variable or
+   flag wins when both are set. In a `docker-compose.override.yml`:
+
+   ```yaml
+   services:
+     daemon:
+       environment:
+         OLX_DISCORD_WEBHOOK_FILE: /run/secrets/discord_webhook
+       secrets: [discord_webhook]
+   secrets:
+     discord_webhook:
+       file: ./discord_webhook.txt   # keep it out of git
+   ```
+
+### OLX login in a container
+
+`olx-tracker login` opens a browser window, which a container does not have. Get the token on
+the host instead, then store it in the volume:
+
+1. Run `olx-tracker login` on the host (a local build), or sign in at olx.pt and copy the bearer
+   token from your browser's developer tools.
+2. `docker compose run --rm daemon set olx.access_token` and paste it at the prompt.
+
+Tokens last about 20 minutes, so repeat this when you need account features. The UI's **Send**
+button also drives a browser, so it does not work in the container: copy the draft into OLX
+yourself.
+
+### Exposing the UI
+
+Compose publishes the UI on `127.0.0.1` only, because it holds your OLX token and can message
+sellers. Inside the container `serve` listens on `0.0.0.0` (the image sets `OLX_TRACKER_HOST`),
+which the port mapping needs. For remote access, put a reverse proxy with authentication (and
+TLS) in front, and also set an API key with `API_KEY_FILE`. Keep the proxy passing the original
+`Host` header, or the UI refuses form posts as cross-site.
+
+**OLX may block datacenter IPs.** The container does not change how OLX's CDN treats the client
+(see [Known Limitations](#known-limitations)); searches from a VPS can be refused more often than
+from a home connection.
 
 ## Usage
 
@@ -138,8 +245,9 @@ olx-tracker --discord "https://discord.com/api/webhooks/..." daemon
 olx-tracker serve --port 8080 --api-key "$OLX_API_KEY"
 ```
 
-It binds to `127.0.0.1` by default. Without `--api-key` (or `API_KEY`) no authentication is
-required, so do not expose it beyond your machine without one.
+It binds to `127.0.0.1` by default (`--host` / `OLX_TRACKER_HOST`, `--port` /
+`OLX_TRACKER_PORT`). Without `--api-key` (or `API_KEY`, or `API_KEY_FILE` naming a file that holds
+it) no authentication is required, so do not expose it beyond your machine without one.
 
 #### Campaign UI (first version)
 
@@ -177,7 +285,8 @@ olx-tracker --discord "https://discord.com/api/webhooks/xxx/yyy" --notify-new --
 ```
 
 `OLX_DISCORD_WEBHOOK` and `OLX_WEBHOOK` set the same values without putting the URL on the
-command line.
+command line. `OLX_DISCORD_WEBHOOK_FILE` and `OLX_WEBHOOK_FILE` read it from a file instead, such
+as a Docker secret.
 
 **Discord alert example:**
 ```
@@ -252,7 +361,7 @@ to always print them, or `FORCE_HYPERLINK=0` to never print them.
 
 | Flag | Description |
 |------|-------------|
-| `--interval` | Check interval in minutes (default: 30) |
+| `--interval` | Check interval in minutes (default: 30, or `OLX_TRACKER_INTERVAL`) |
 | `--max-results` | Maximum results per search (default: 100) |
 
 ### Global Options
@@ -269,6 +378,7 @@ environment variable instead:
 | `--webhook` | `OLX_WEBHOOK` | Generic webhook URL |
 | `--deal-threshold` | `OLX_DEAL_THRESHOLD` | Percentage below the average that counts as a deal |
 | `--target-price` | `OLX_TARGET_PRICE` | Any listing at or below this price is a deal |
+| | `OLX_DISCORD_WEBHOOK_FILE`, `OLX_WEBHOOK_FILE` | File holding the webhook URL (Docker secrets) |
 | `--notify-new`, `--notify-drops`, `--notify-deals` | | What to notify about |
 | `--proxy` | | `socks5://host:port` or `http://host:port` |
 | `--user-agent` | | Custom user agent, sent as given |

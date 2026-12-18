@@ -27,6 +27,7 @@ config.toml
 !.env.example
 config.*.toml
 !config.example.toml
+!config.docker.toml
 credentials*
 settings.toml
 llm_models.json
