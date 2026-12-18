@@ -175,8 +175,14 @@ pub fn detect_flags(title: &str, description: Option<&str>) -> Vec<ListingFlag> 
     flags
 }
 
+/// Whether `text` holds one of `phrases`, matched like the flag phrases and never negated
+pub fn mentions_any(text: &str, phrases: &[&str]) -> bool {
+    let words = normalize(text);
+    phrases.iter().any(|phrase| contains_phrase(&words, phrase, Negatable::No))
+}
+
 /// Lowercase, accent-free words, with HTML tags removed
-fn normalize(text: &str) -> Vec<String> {
+pub fn normalize(text: &str) -> Vec<String> {
     let mut cleaned = String::with_capacity(text.len());
     let mut in_tag = false;
     for c in text.chars() {

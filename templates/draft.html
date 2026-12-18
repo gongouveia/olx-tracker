@@ -15,6 +15,7 @@
       {% endif %}
     </span>
   </div>
+  <p class="why">Why: {{ draft.why }}</p>
   {% if send.sent %}
   <p class="note">A message was already sent for this listing. Only one message per listing goes from here.</p>
   {% else if send.connected %}

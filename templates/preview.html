@@ -3,6 +3,7 @@
   <p class="notice error">{{ error }}</p>
   {% else %}
   <div class="bubble">{{ preview.text }}</div>
-  <p class="muted">{{ preview.count }}/{{ preview.limit }} characters before the sign-off. Sample: a listing asking 210€, offered 190€.</p>
+  <p class="muted">{{ preview.count }}/{{ preview.limit }} characters before the sign-off. Sample: a listing in your town asking 210€, offered 190€.</p>
+  <p class="why">Why: {{ preview.why }}</p>
   {% endif %}
 </section>

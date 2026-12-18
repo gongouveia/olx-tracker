@@ -5,7 +5,9 @@ use crate::campaign::opportunity::{Chip, Filter, Opportunity, SortOrder};
 use crate::campaign::wizard::{Answers, Fields, Step};
 use crate::campaign::{CampaignStatus, EventKind, Intent};
 use crate::db::{Campaign, CampaignEvent, Database, Search};
-use crate::negotiation::{Draft, MESSAGE_LIMIT, Payment, Pitch, Tone, draft_message};
+use crate::negotiation::{
+    Draft, ListingFacts, MESSAGE_LIMIT, Payment, Pitch, Proposal, Tone, draft_message,
+};
 use crate::preferences::{PreferenceFields, Preferences};
 use crate::server::AppState;
 
@@ -13,6 +15,9 @@ const TIME_STAMP_LENGTH: usize = 16;
 const HTTPS_PREFIX: &str = "https://";
 const HTTP_PREFIX: &str = "http://";
 const PREVIEW_OFFER: f64 = 190.0;
+const PREVIEW_ASKING: f64 = 210.0;
+const PREVIEW_TITLE: &str = "TV Xiaomi";
+const PREVIEW_ARITHMETIC: &str = "sample offer 190€ on 210€";
 const PREVIEW_DRAFT_ID: &str = "preview";
 const SUMMARY_QUESTION: &str = "Here is the campaign. Launch it now, or save it as a draft.";
 const PRODUCT_QUESTION: &str = "Which product model are you looking for?";
@@ -279,6 +284,7 @@ pub struct DraftView {
     pub text: String,
     pub count: usize,
     pub limit: usize,
+    pub why: String,
     pub error: Option<String>,
 }
 
@@ -711,6 +717,7 @@ pub fn draft_view(id: String, draft: Result<Draft, &'static str>) -> DraftView {
             count: draft.count(),
             text: draft.full_text(),
             limit: MESSAGE_LIMIT,
+            why: draft.why,
             error: None,
         },
         Err(message) => DraftView {
@@ -718,20 +725,41 @@ pub fn draft_view(id: String, draft: Result<Draft, &'static str>) -> DraftView {
             text: String::new(),
             count: 0,
             limit: MESSAGE_LIMIT,
+            why: String::new(),
             error: Some(message.to_string()),
         },
     }
 }
 
-pub fn pitch_message(pitch: Pitch, prefs: &Preferences, hour: u32) -> Result<Draft, &'static str> {
-    draft_message(pitch, &prefs.draft_settings(), hour).ok_or(TOO_LONG)
+pub fn pitch_message(
+    proposal: &Proposal,
+    listing: &ListingFacts,
+    prefs: &Preferences,
+    hour: u32,
+) -> Result<Draft, &'static str> {
+    draft_message(proposal, listing, &prefs.draft_settings(), hour).ok_or(TOO_LONG)
 }
 
 pub fn preview(fields: &PreferenceFields, hour: u32) -> DraftView {
-    let draft = Preferences::from_fields(fields)
-        .map_err(|_| INVALID_SETTINGS)
-        .and_then(|prefs| pitch_message(Pitch::Offer(PREVIEW_OFFER), &prefs, hour));
+    let draft = Preferences::from_fields(fields).map_err(|_| INVALID_SETTINGS).and_then(|prefs| {
+        let proposal = Proposal {
+            pitch: Pitch::Offer(PREVIEW_OFFER),
+            arithmetic: PREVIEW_ARITHMETIC.to_string(),
+        };
+        pitch_message(&proposal, &preview_listing(&prefs), &prefs, hour)
+    });
     draft_view(PREVIEW_DRAFT_ID.to_string(), draft)
+}
+
+/// A sample listing in the user's own town, so the preview shows pickup when it is on
+fn preview_listing(prefs: &Preferences) -> ListingFacts {
+    ListingFacts {
+        title: PREVIEW_TITLE.to_string(),
+        description: None,
+        city: prefs.town.clone(),
+        asking: Some(PREVIEW_ASKING),
+        flags: Vec::new(),
+    }
 }
 
 pub fn settings_view(fields: PreferenceFields, error: Option<String>) -> SettingsView {
