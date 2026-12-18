@@ -1,0 +1,47 @@
+# Run with: docker compose up -d   (see "Run with Docker" in README.md)
+#
+# Both services share the olx-data volume: the SQLite database (WAL mode), settings.toml and
+# credentials.toml. The config file is mounted read-only into that volume as /data/config.toml,
+# because the tracker keeps settings.toml and credentials.toml beside its config file.
+# Secrets never go in this file: store them with `docker compose run --rm daemon set <key>`.
+
+x-tracker: &tracker
+  image: olx-tracker:local
+  # Built locally from this repo, never pulled from a registry
+  pull_policy: never
+  volumes:
+    - olx-data:/data
+    - ${OLX_TRACKER_CONFIG:-./config.docker.toml}:/data/config.toml:ro
+  environment:
+    RUST_LOG: ${RUST_LOG:-info}
+  restart: unless-stopped
+
+services:
+  daemon:
+    <<: *tracker
+    build: .
+    command: ["daemon"]
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      OLX_TRACKER_INTERVAL: ${OLX_TRACKER_INTERVAL:-30}
+    # The daemon serves no HTTP, so it is healthy while it can open the shared database.
+    healthcheck:
+      test: ["CMD", "olx-tracker", "--config", "/data/config.toml", "list"]
+      interval: 60s
+      timeout: 10s
+      start_period: 20s
+      start_interval: 2s
+      retries: 3
+
+  web:
+    <<: *tracker
+    command: ["serve"]
+    ports:
+      # Localhost only: the UI holds your OLX token and can message sellers.
+      - "127.0.0.1:${OLX_TRACKER_PORT:-8080}:8080"
+    depends_on:
+      daemon:
+        condition: service_healthy
+
+volumes:
+  olx-data:

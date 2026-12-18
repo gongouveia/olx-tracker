@@ -1,0 +1,20 @@
+# Only Cargo.toml, Cargo.lock, src/, migrations/ and templates/ are needed to build.
+target/
+.git
+.github/
+.claude/
+.conductor/
+docs/
+*.db
+*.db-*
+config.toml
+config.*.toml
+credentials*
+settings.toml
+secrets.*
+llm_models.json
+.olx-browser-profile/
+.env
+.env.*
+*.pem
+*.key

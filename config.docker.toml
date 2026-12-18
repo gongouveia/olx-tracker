@@ -1,0 +1,41 @@
+# olx-tracker configuration for Docker (see "Run with Docker" in README.md)
+#
+# docker-compose.yml mounts this file read-only at /data/config.toml, inside the olx-data volume,
+# so settings.toml and credentials.toml written by `set` land beside it in the volume.
+# To use your own copy: cp config.docker.toml config.toml, edit it, then set
+# OLX_TRACKER_CONFIG=./config.toml in .env or your shell before `docker compose up -d`.
+#
+# Never put secrets in this file. Store them in the volume instead:
+#   docker compose run --rm daemon set olx.access_token
+# or hand Discord/webhook URLs in as Docker secrets (OLX_DISCORD_WEBHOOK_FILE, OLX_WEBHOOK_FILE).
+
+[api]
+# OLX country: pt, pl, ua, ro, bg, kz, uz (default: pt)
+country = "pt"
+
+# Delay between requests in milliseconds. The daemon and the web server each keep their own pace.
+request_delay_ms = 1000
+
+# Retry transient failures (timeouts, connection errors, HTTP 408/429/5xx) with backoff.
+max_retries = 3
+retry_base_delay_ms = 1000
+retry_max_delay_ms = 30000
+
+[proxy]
+enabled = false
+# url = "socks5://host.docker.internal:1080"
+
+[notifications]
+# Webhook URLs are credentials: pass them as Docker secrets, not here (see README.md).
+notify_on_new_listing = true
+notify_on_price_drop = true
+notify_on_deal = true
+
+[deals]
+# Percentage below the search's average that counts as a deal
+threshold_pct = 20.0
+# target_price = 299.0
+
+[database]
+# Inside the olx-data volume, shared by the daemon and web services (SQLite in WAL mode)
+path = "/data/olx-tracker.db"
