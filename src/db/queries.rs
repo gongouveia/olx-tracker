@@ -1,10 +1,34 @@
 use anyhow::{Context, Result};
 use chrono::Utc;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 use serde::Serialize;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::schema::run_migrations;
+
+/// How long a connection waits for another process's write lock before failing
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// Pause between attempts to switch a new file to WAL while another process holds it
+const WAL_RETRY_DELAY: Duration = Duration::from_millis(20);
+
+/// Switches the file to WAL. SQLite answers "locked" at once, without waiting, when another
+/// connection is switching the same new file, so retry until `BUSY_TIMEOUT` runs out.
+fn enable_wal(conn: &Connection) -> Result<()> {
+    let deadline = Instant::now() + BUSY_TIMEOUT;
+    loop {
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Ok(()) => return Ok(()),
+            Err(err)
+                if err.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    && Instant::now() < deadline =>
+            {
+                std::thread::sleep(WAL_RETRY_DELAY);
+            }
+            Err(err) => return Err(err).context("Failed to turn on WAL mode"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Search {
@@ -58,8 +82,15 @@ impl Database {
         let mut conn = Connection::open(path.as_ref())
             .with_context(|| format!("Failed to open database: {:?}", path.as_ref()))?;
 
+        // WAL lets the daemon write while `serve` reads the same file, e.g. in two containers
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        enable_wal(&conn)?;
         conn.execute_batch("PRAGMA foreign_keys = ON;")?;
-        run_migrations(&mut conn)?;
+        // Another process opening the same new file can migrate it between our version check
+        // and our first write; a second attempt then finds it up to date.
+        if run_migrations(&mut conn).is_err() {
+            run_migrations(&mut conn)?;
+        }
 
         Ok(Self { conn })
     }
@@ -356,6 +387,58 @@ mod tests {
             .unwrap()
             .collect::<Result<Vec<_>, _>>()
             .unwrap()
+    }
+
+    #[test]
+    fn test_file_database_uses_wal_and_waits_for_locks() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(dir.path().join("olx.db")).unwrap();
+
+        let mode: String = db.conn.query_row("PRAGMA journal_mode", [], |row| row.get(0)).unwrap();
+        let timeout: i64 = db.conn.query_row("PRAGMA busy_timeout", [], |row| row.get(0)).unwrap();
+
+        assert_eq!(mode, "wal");
+        assert_eq!(timeout, BUSY_TIMEOUT.as_millis() as i64);
+    }
+
+    #[test]
+    fn test_processes_opening_a_new_file_at_once_all_get_a_migrated_database() {
+        const OPENERS: usize = 8;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("olx.db");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(OPENERS));
+
+        let results: Vec<bool> = (0..OPENERS)
+            .map(|_| {
+                let (path, barrier) = (path.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    Database::open(&path).is_ok()
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect();
+
+        assert_eq!(results, vec![true; OPENERS]);
+    }
+
+    #[test]
+    fn test_reader_sees_writes_while_another_connection_holds_a_write_transaction() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("olx.db");
+        let writer = Database::open(&path).unwrap();
+        let reader = Database::open(&path).unwrap();
+        writer.create_search("PS5", "ps5", None, None, None, None, None, None, None).unwrap();
+
+        writer.conn.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        writer.create_search("TV", "tv", None, None, None, None, None, None, None).unwrap();
+        let seen_during_write = reader.list_searches(false).unwrap().len();
+        writer.conn.execute_batch("COMMIT;").unwrap();
+
+        assert_eq!(seen_during_write, 1);
+        assert_eq!(reader.list_searches(false).unwrap().len(), 2);
     }
 
     #[test]
